@@ -1,0 +1,17 @@
+service_name: "order-service"
+version: "1.0.0"
+http_port: 3002
+env: "development"
+
+db:
+    pg_uri: ""
+    pg_max_connections: 100
+    pg_min_connections: 10
+    pg_max_idle_connections: 10
+    pg_max_connection_lifetime: 10
+    pg_database: ""
+kafka:
+    brokers: "${KAFKA_BROKERS}"
+grpc:
+    payment_service: "payment-service:6000"
+    inventory_service: "inventory-service:6001"

@@ -1,0 +1,2 @@
+service_name: "inventory-service"
+version: "1.0.0"

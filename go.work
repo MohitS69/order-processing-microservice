@@ -1,0 +1,10 @@
+go 1.24.3
+
+use (
+	./auth-service
+	./delivery-service
+	./inventory-service
+	./order-service
+	./payment-service
+	./shared
+)

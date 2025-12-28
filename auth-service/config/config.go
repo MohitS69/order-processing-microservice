@@ -1,0 +1,67 @@
+package config
+
+import (
+	"log"
+	"os"
+	"time"
+
+	"github.com/spf13/viper"
+)
+
+type Config struct {
+	SerivceName string         `mapstructure:"service_name"`
+	Version     string         `mapstructure:"version"`
+	HTTPPort    int            `mapstructure:"http_port"`
+	ENV         string         `mapstructure:"env"`
+	DB          DatabaseConfig `mapstructure:"db"`
+	TOKEN       Token          `mapstructure:"tokens"`
+}
+
+type DatabaseConfig struct {
+	MongoURI                    string `mapstructure:"mongo_uri"`
+	MongoDatabase               string `mapstructure:"mongo_database"`
+	MongoTimeout                int    `mapstructure:"mongo_timeout"`
+	MongoMaxPoolSize            int    `mapstructure:"mongo_max_pool_size"`
+	MongoMinPoolSize            int    `mapstructure:"mongo_min_pool_size"`
+	MongoMaxConnIdleTime        int    `mapstructure:"mongo_max_conn_idle_time"`
+	MongoServerSelectionTimeout int    `mapstructure:"mongo_server_selection_timeout"`
+	MongoRetryWrites            bool   `mapstructure:"mongo_retry_writes"`
+	MongoRetryReads             bool   `mapstructure:"mongo_retry_reads"`
+	MongoUserCollectionName     string `mapstructure:"mongo_user_collection_name"`
+	MongoTokenCollectionName    string `mapstructure:"mongo_token_collection_name"`
+}
+type Token struct {
+	RefreshTokenSecret string        `mapstructure:"refresh_token_secret"`
+	AccessTokenSecret  []byte        `mapstructure:"-"`
+	RefreshTokenExpiry time.Duration `mapstructure:"refresh_token_expiry"`
+	AccessTokenExpiry  time.Duration `mapstructure:"access_token_expiry"`
+}
+
+func MustLoad() *Config {
+	var config Config
+
+	v := viper.New()
+	v.SetConfigName("config") // config.yaml
+	v.SetConfigType("yaml")
+	v.AddConfigPath(".")        // project root
+	v.AddConfigPath("./config") // optional fallback
+
+	cwd, _ := os.Getwd()
+	log.Println("CWD:", cwd)
+
+	if err := v.ReadInConfig(); err != nil {
+		log.Fatalf("Error while reading the config: %v", err)
+	}
+
+	if err := v.Unmarshal(&config); err != nil {
+		log.Fatalf("Error while unmarshalling: %v", err)
+	}
+
+	privateKey, err := os.ReadFile("certs/private.pem")
+	if err != nil {
+		log.Fatalf("Failed to read private key: %v", err)
+	}
+	config.TOKEN.AccessTokenSecret = privateKey
+
+	return &config
+}

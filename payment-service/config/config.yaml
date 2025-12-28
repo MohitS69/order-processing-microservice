@@ -1,0 +1,2 @@
+service_name: "payment-service"
+version: "1.0.0"

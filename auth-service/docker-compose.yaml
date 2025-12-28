@@ -1,0 +1,50 @@
+services:
+    mongo:
+        image: mongo:latest
+        container_name: mongo
+        hostname: localhost # Important: set hostname to localhost
+        command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+        ports:
+            - "27017:27017"
+        environment:
+            MONGO_INITDB_ROOT_USERNAME: appuser
+            MONGO_INITDB_ROOT_PASSWORD: apppassword
+            MONGO_INITDB_DATABASE: delivery_service
+        healthcheck:
+            test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    mongo-init:
+        image: mongo:latest
+        container_name: mongo-init
+        depends_on:
+            mongo:
+                condition: service_healthy
+        entrypoint: >
+            mongosh 
+            --host localhost:27017
+            -u appuser
+            -p apppassword
+            --authenticationDatabase admin
+            --eval "
+            try {
+                var config = {
+                    _id: 'rs0',
+                    members: [
+                        { _id: 0, host: 'localhost:27017' }
+                    ]
+                };
+                rs.initiate(config);
+                print('Replica set initiated');
+            } catch(e) {
+                if (e.code === 23) {
+                    print('Replica set already initiated');
+                } else {
+                    throw e;
+                }
+            }
+            "
+        restart: "no"
+        network_mode: "host" # Use host network to access mongo on localhost

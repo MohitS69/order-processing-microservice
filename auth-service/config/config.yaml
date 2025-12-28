@@ -1,0 +1,22 @@
+service_name: "auth-service"
+version: "1.0.0"
+http_port: 3002
+env: "development"
+
+db:
+    mongo_uri: "mongodb+srv://appuser:apppassword@cluster0.jfk2idr.mongodb.net/?appName=Cluster0"
+    mongo_database: "auth_service"
+    mongo_timeout: 30
+    mongo_max_pool_size: 100
+    mongo_min_pool_size: 10
+    mongo_max_conn_idle_time: 30
+    mongo_server_selection_timeout: 5
+    mongo_retry_writes: true
+    mongo_retry_reads: true
+    mongo_user_collection_name: "users"
+    mongo_token_collection_name: "tokens"
+tokens:
+    refresh_token_expiry: "15m"
+    access_token_expiry: "12h"
+    refresh_token_secret: "ab"
+    access_token_secret: ""
