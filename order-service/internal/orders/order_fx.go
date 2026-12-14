@@ -2,23 +2,38 @@ package orders
 
 import (
 	"order-service/internal/orders/configurations"
-	"order-service/internal/orders/contracts/params"
+	contract "order-service/internal/orders/contracts"
 	getorder "order-service/internal/orders/features/get_order"
+	getorderquery "order-service/internal/orders/features/get_order/query"
 	getorders "order-service/internal/orders/features/get_orders"
+	getordersquery "order-service/internal/orders/features/get_orders/query"
+	"order-service/internal/orders/features/place_order"
+	place_order_cmd "order-service/internal/orders/features/place_order/command"
 	"order-service/internal/orders/repos"
 	"order-service/pkg/core/web"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 )
 
 var Module = fx.Module(
 	"ordersfx",
 
 	// Repository
-	fx.Provide(repos.NewInMemoryOrderRepository),
+	fx.Provide(
+		repos.NewInMemoryOrderRepository,
+		fx.Annotate(
+			func(r *repos.InMemoryOrderRepository) contract.OrderRepository { return r },
+			fx.As(new(contract.OrderRepository)),
+		),
+	),
+
+	// Handlers
+	fx.Provide(
+		getorderquery.NewGetOrderHandler,
+		getordersquery.NewGetOrdersHandler,
+		place_order_cmd.NewPlaceOrderHandler,
+	),
 
 	// Endpoints
 	fx.Provide(
@@ -30,17 +45,10 @@ var Module = fx.Module(
 			getorders.NewGetOrdersEndpoint,
 			"order-routes",
 		),
-	),
-
-	// Route params
-	fx.Provide(
-		func(logger *zap.Logger, validator *validator.Validate, orderGroup *gin.RouterGroup) *params.OrderRouteParams {
-			return &params.OrderRouteParams{
-				Logger:     logger,
-				Validator:  validator,
-				OrderGroup: orderGroup,
-			}
-		},
+		web.AsRoute(
+			place_order.NewPlaceOrderEndpoint,
+			"order-routes",
+		),
 	),
 
 	// Router group
@@ -57,5 +65,10 @@ var Module = fx.Module(
 			configurations.MapOrdersEndpoints,
 			fx.ParamTags(`group:"order-routes"`),
 		),
+	),
+
+	// Saga Orchestrator
+	fx.Provide(
+		place_order.NewPlaceOrderOrchestrator, // ← Creates saga and orchestrator with all dependencies
 	),
 )

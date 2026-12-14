@@ -22,13 +22,13 @@ func NewMongoUserRepo(conn *mongo.Database, session *mongo.Session) *MongoUserRe
 }
 
 func (r *MongoUserRepo) Create(ctx context.Context, user *domain.User) error {
-	_, err := r.coll.InsertOne(mongo.NewSessionContext(ctx, r.session), user)
+	_, err := r.coll.InsertOne(sessionContext(ctx, r.session), user)
 	return err
 }
 
 func (r *MongoUserRepo) FindByID(ctx context.Context, id bson.ObjectID) (*domain.User, error) {
 	var user domain.User
-	err := r.coll.FindOne(mongo.NewSessionContext(ctx, r.session), bson.M{"_id": id}).Decode(&user)
+	err := r.coll.FindOne(sessionContext(ctx, r.session), bson.M{"_id": id}).Decode(&user)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +37,7 @@ func (r *MongoUserRepo) FindByID(ctx context.Context, id bson.ObjectID) (*domain
 
 func (r *MongoUserRepo) FindByEmail(ctx context.Context, email string) (*domain.User, error) {
 	var user domain.User
-	err := r.coll.FindOne(mongo.NewSessionContext(ctx, r.session), bson.M{"email": email}).Decode(&user)
+	err := r.coll.FindOne(sessionContext(ctx, r.session), bson.M{"email": email}).Decode(&user)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (r *MongoUserRepo) FindByEmail(ctx context.Context, email string) (*domain.
 
 func (r *MongoUserRepo) FindByUsername(ctx context.Context, username string) (*domain.User, error) {
 	var user domain.User
-	err := r.coll.FindOne(mongo.NewSessionContext(ctx, r.session), bson.M{"username": username}).Decode(&user)
+	err := r.coll.FindOne(sessionContext(ctx, r.session), bson.M{"username": username}).Decode(&user)
 	if err != nil {
 		return nil, err
 	}
@@ -54,11 +54,11 @@ func (r *MongoUserRepo) FindByUsername(ctx context.Context, username string) (*d
 }
 
 func (r *MongoUserRepo) Update(ctx context.Context, user *domain.User) error {
-	_, err := r.coll.ReplaceOne(mongo.NewSessionContext(ctx, r.session), bson.M{"_id": user.ID}, user)
+	_, err := r.coll.ReplaceOne(sessionContext(ctx, r.session), bson.M{"_id": user.ID}, user)
 	return err
 }
 
 func (r *MongoUserRepo) Delete(ctx context.Context, id bson.ObjectID) error {
-	_, err := r.coll.DeleteOne(mongo.NewSessionContext(ctx, r.session), bson.M{"_id": id})
+	_, err := r.coll.DeleteOne(sessionContext(ctx, r.session), bson.M{"_id": id})
 	return err
 }

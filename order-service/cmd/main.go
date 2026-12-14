@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"shared/otel"
 	"time"
 
 	"order-service/internal/orders"
 	"order-service/pkg/config"
+	"order-service/pkg/grpc"
 	"order-service/pkg/kafka"
 
 	"github.com/gin-gonic/gin"
@@ -27,6 +27,7 @@ func main() {
 			NewGinEngine,
 			NewHTTPServer,
 			NewKafkaProducer,
+			NewGRPCClients,
 		),
 
 		// Business Modules
@@ -99,10 +100,26 @@ func NewKafkaProducer(cfg *config.Config, logger *zap.Logger) (*kafka.Producer, 
 
 	producer, err := kafka.NewProducer(cfg.Kafka.Brokers)
 	if err != nil {
+		fmt.Println(err)
 		return nil, err
 	}
 
 	return producer, nil
+}
+
+// NewGRPCClients creates gRPC clients for external services
+func NewGRPCClients(cfg *config.Config, logger *zap.Logger) (*grpc.Clients, error) {
+	logger.Info("Initializing gRPC clients",
+		zap.String("payment_service", cfg.GRPC.PaymentService),
+		zap.String("inventory_service", cfg.GRPC.InventoryService),
+	)
+
+	clients, err := grpc.NewClients(cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	return clients, nil
 }
 
 // LoggerMiddleware is a Gin middleware for logging
@@ -135,25 +152,9 @@ func RegisterHooks(
 	logger *zap.Logger,
 	cfg *config.Config,
 ) {
-	var tp interface { // OpenTelemetry TracerProvider interface
-		Shutdown(context.Context) error
-	}
-
 	lc.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			logger.Info("Starting application")
-
-			// Setup OpenTelemetry
-			var err error
-			tp, err = otel.SetupOtelSDK(otel.SetupPayload{
-				ServiceName:    cfg.SerivceName,
-				ServiceVersion: cfg.Version,
-			})
-			if err != nil {
-				logger.Error("Failed to setup OpenTelemetry", zap.Error(err))
-				return err
-			}
-			logger.Info("OpenTelemetry configured successfully")
 
 			// Start HTTP server in background
 			go func() {
@@ -168,13 +169,6 @@ func RegisterHooks(
 		},
 		OnStop: func(ctx context.Context) error {
 			logger.Info("Shutting down application")
-
-			// Shutdown OpenTelemetry
-			if tp != nil {
-				if err := tp.Shutdown(ctx); err != nil {
-					logger.Error("Failed to shutdown OpenTelemetry", zap.Error(err))
-				}
-			}
 
 			// Close Kafka producer
 			logger.Info("Closing Kafka producer")

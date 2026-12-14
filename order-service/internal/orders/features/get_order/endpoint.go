@@ -1,6 +1,7 @@
 package getorder
 
 import (
+	"net/http"
 	"order-service/internal/orders/contracts/params"
 	"order-service/internal/orders/features/get_order/dtos"
 	"order-service/internal/orders/features/get_order/query"
@@ -12,10 +13,10 @@ import (
 )
 
 type GetOrderEndpoint struct {
-	*params.OrderRouteParams
+	params.OrderRouteParams
 }
 
-func NewGetOrderEndpoint(params *params.OrderRouteParams) *GetOrderEndpoint {
+func NewGetOrderEndpoint(params params.OrderRouteParams) *GetOrderEndpoint {
 	return &GetOrderEndpoint{
 		OrderRouteParams: params,
 	}
@@ -36,7 +37,7 @@ func (e *GetOrderEndpoint) handler() gin.HandlerFunc {
 		q := query.NewGetOrderQuery(id)
 		result, err := mediatr.Send[*query.GetOrderQuery, *dtos.GetOrderResponse](c.Request.Context(), q)
 		if err != nil {
-			e := httperrors.NewHttpError(httperrors.ErrorInternal, 500)
+			e := httperrors.NewHttpError(err.Error(), http.StatusInternalServerError)
 			c.JSON(e.Code, e)
 			return
 		}

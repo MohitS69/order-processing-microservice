@@ -12,11 +12,17 @@ import (
 )
 
 type PlaceOrderEndpoint struct {
-	*params.OrderRouteParams
+	params.OrderRouteParams
+}
+
+func NewPlaceOrderEndpoint(params params.OrderRouteParams) *PlaceOrderEndpoint {
+	return &PlaceOrderEndpoint{
+		OrderRouteParams: params,
+	}
 }
 
 func (e *PlaceOrderEndpoint) MapEndpoint() {
-	e.OrderGroup.POST("", e.handler())
+	e.OrderGroup.POST("/", e.handler())
 }
 func (e *PlaceOrderEndpoint) handler() gin.HandlerFunc {
 	return func(c *gin.Context) {

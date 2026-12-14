@@ -34,9 +34,9 @@ func NewAuthService(uow abs.UnitOfWork, hasher abs.Hasher, userRepo abs.UserRepo
 
 type (
 	RegisterRequest struct {
-		Username string `json:"username" validate:"string,min=3,max=20"`
-		Email    string `json:"email" validate:"email"`
-		Password string `json:"password" validate:"string,min=6,max=20"`
+		Username string `json:"username" validate:"required,min=3,max=20"`
+		Email    string `json:"email" validate:"required,email"`
+		Password string `json:"password" validate:"required,min=6,max=20"`
 	}
 	registerResponse struct {
 		User         *domain.User `json:"user"`
@@ -45,8 +45,8 @@ type (
 	}
 
 	LoginRequest struct {
-		Email    string `json:"email" validate:"email"`
-		Password string `json:"password" validate:"string,min=6,max=20"`
+		Email    string `json:"email" validate:"required,email"`
+		Password string `json:"password" validate:"required,min=6,max=20"`
 	}
 
 	tokens struct {
@@ -56,8 +56,8 @@ type (
 )
 
 func (a *AuthService) Register(ctx context.Context, req *RegisterRequest) (*registerResponse, error) {
-	existing, _ := a.userRepo.FindByEmail(ctx, req.Email)
-	if existing != nil {
+	existing, err := a.userRepo.FindByEmail(ctx, req.Email)
+	if err == nil && existing != nil {
 		return nil, domain.ErrorUserAlreadyExists
 	}
 	hashedPassword, err := a.hasher.GenerateHash(req.Password)
@@ -72,8 +72,7 @@ func (a *AuthService) Register(ctx context.Context, req *RegisterRequest) (*regi
 	}
 	var newTokens *tokens
 	execErr := a.uow.Execute(ctx, func(store abs.UnitOfWorkStore) error {
-		err = store.UserRepo().Create(ctx, user)
-		if err != nil {
+		if err := store.UserRepo().Create(ctx, user); err != nil {
 			return err
 		}
 		newTokens, err = a.generateTokens(user.ID.Hex())
@@ -115,7 +114,10 @@ func (a *AuthService) Login(ctx context.Context, req *LoginRequest) (*registerRe
 		Token:  newTokens.RefreshToken,
 		UserID: user.ID.Hex(),
 	}
-	a.tokenRepo.Update(ctx, refreshTokenDoc)
+	if err := a.tokenRepo.Update(ctx, refreshTokenDoc); err != nil {
+		a.logger.Error("failed to persist refresh token", zap.Error(err))
+		return nil, err
+	}
 	return &registerResponse{User: user, AccessToken: newTokens.AccessToken, RefreshToken: newTokens.RefreshToken}, nil
 }
 
@@ -143,11 +145,14 @@ func (a *AuthService) RefreshTokens(ctx context.Context, refreshToken string) (*
 	if err != nil {
 		return nil, err
 	}
-	a.tokenRepo.Update(ctx, &domain.Token{
+	if err := a.tokenRepo.Update(ctx, &domain.Token{
 		ID:     bson.NewObjectID(),
 		Token:  newTokens.RefreshToken,
 		UserID: userID,
-	})
+	}); err != nil {
+		a.logger.Error("failed to rotate refresh token", zap.Error(err))
+		return nil, err
+	}
 	return newTokens, nil
 }
 
@@ -160,7 +165,11 @@ func (a *AuthService) Me(ctx context.Context, token string) (*domain.User, error
 	if err != nil {
 		return nil, err
 	}
-	return a.userRepo.FindByID(ctx, oid)
+	user, err := a.userRepo.FindByID(ctx, oid)
+	if err != nil {
+		return nil, domain.ErrorUserNotFound
+	}
+	return user, nil
 }
 
 func (a *AuthService) generateTokens(userID string) (*tokens, error) {

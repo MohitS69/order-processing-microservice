@@ -1,4 +1,4 @@
-BINARY_NAME=order-service
+BINARY_NAME=inventory-service
 
 build:
 	go build -o bin/$(BINARY_NAME) .
@@ -9,3 +9,4 @@ run: build
 clean:
 	go clean
 	rm -f bin/$(BINARY_NAME)
+

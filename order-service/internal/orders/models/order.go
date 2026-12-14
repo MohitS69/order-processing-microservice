@@ -6,6 +6,7 @@ const (
 	OrderStatusPending   OrderStatus = "PENDING"
 	OrderStatusCompleted OrderStatus = "COMPLETED"
 	OrderStatusFailed    OrderStatus = "FAILED"
+	OrderStatusCreated   OrderStatus = "CREATED"
 )
 
 type Order struct {

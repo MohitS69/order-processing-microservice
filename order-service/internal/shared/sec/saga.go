@@ -1,6 +1,9 @@
 package sec
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 type (
 	Saga[T any] interface {
@@ -22,6 +25,7 @@ type (
 		CurrentStep    int
 		IsCompensating bool
 		IsComplete     bool
+		FailureError   error // Stores the error that triggered compensation
 	}
 
 	Orchestrator[T any] interface {
@@ -94,6 +98,7 @@ func NewSagaContext[T any](id string, data T) *SagaContext[T] {
 }
 
 func (ctx *SagaContext[T]) Advance() {
+	fmt.Println("advanced called")
 	if ctx.IsCompensating {
 		ctx.CurrentStep-- // Go backward during compensation
 	} else {
@@ -111,15 +116,43 @@ func (ctx *SagaContext[T]) MarkComplete() {
 
 func (o *orchestrator[T]) executeNextStep(ctx context.Context, sagaCtx *SagaContext[T]) error {
 	sagaCtx.Advance()
+
+	// Check if we've completed all steps
 	if sagaCtx.CurrentStep >= len(o.saga.GetSteps()) {
 		sagaCtx.MarkComplete()
 		return nil
 	}
+
+	// Check if compensation is complete
 	if sagaCtx.CurrentStep < 0 {
-		// Compensation finished
-		return nil
+		// Compensation finished - return the original error
+		return sagaCtx.FailureError
 	}
 
 	step := o.saga.GetSteps()[sagaCtx.CurrentStep]
-	return step.Execute(sagaCtx)
+
+	// Execute the current step
+	err := step.Execute(sagaCtx)
+	if err != nil {
+		// If we're not already compensating, start compensation
+		if !sagaCtx.IsCompensating {
+			// Store the original error
+			sagaCtx.FailureError = fmt.Errorf("saga failed at step %d (%s): %w",
+				sagaCtx.CurrentStep, step.GetName(), err)
+			sagaCtx.StartCompensation()
+			// Execute compensation for the current failed step
+			return o.executeNextStep(ctx, sagaCtx)
+		}
+		// If we're already compensating, continue with compensation
+		// (ignore compensation errors, just log them)
+		return o.executeNextStep(ctx, sagaCtx)
+	}
+
+	// If compensating, continue backward
+	if sagaCtx.IsCompensating {
+		return o.executeNextStep(ctx, sagaCtx)
+	}
+
+	// Success - continue to next step
+	return o.executeNextStep(ctx, sagaCtx)
 }

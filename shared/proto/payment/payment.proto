@@ -4,12 +4,12 @@ package payments;
 
 option go_package = "shared/proto/payment";
 
-message ReservePaymentRequest {
+message ChargePaymentRequest {
     string order_id = 1;
-    string amount = 2;
+    int32 amount = 2;
 }
 
-message ReservePaymentResponse {
+message ChargePaymentResponse {
     string payment_id = 1;
 }
 
@@ -22,6 +22,6 @@ message RefundPaymentResponse {
 }
 
 service PaymentService {
-    rpc ReservePayment(ReservePaymentRequest) returns (ReservePaymentResponse);
+    rpc ChargePayment(ChargePaymentRequest) returns (ChargePaymentResponse);
     rpc RefundPayment(RefundPaymentRequest) returns (RefundPaymentResponse);
 }

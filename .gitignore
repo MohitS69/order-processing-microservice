@@ -15,6 +15,6 @@ out/
 tmp/
 
 # Environment and Logs
-.env
+# .env
 *.log
 

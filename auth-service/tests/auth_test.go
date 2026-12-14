@@ -1,0 +1,260 @@
+package tests
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"auth-service/config"
+	"auth-service/internal/app/services"
+	"auth-service/internal/infra/hasher"
+	mongorepo "auth-service/internal/infra/repos/mongo"
+	"auth-service/internal/presentation"
+
+	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	mongodriver "go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.uber.org/zap"
+)
+
+const testDatabase = "auth_service_test"
+
+type authTestEnv struct {
+	server     *httptest.Server
+	httpClient *http.Client
+}
+
+type userPayload struct {
+	Username string `json:"username,omitempty"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type authResponse struct {
+	User struct {
+		ID       string `json:"id"`
+		Username string `json:"username"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	} `json:"user"`
+}
+
+func TestAuthHTTPEndpoints(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping e2e test in short mode")
+	}
+
+	env := newAuthTestEnv(t)
+
+	t.Run("register returns 201 and sets auth cookies", func(t *testing.T) {
+		resp, body := env.postJSON(t, "/register", userPayload{
+			Username: "alice",
+			Email:    "alice@example.com",
+			Password: "secret123",
+		})
+		require.Equal(t, http.StatusCreated, resp.StatusCode, string(body))
+
+		var got authResponse
+		require.NoError(t, json.Unmarshal(body, &got))
+		require.NotEmpty(t, got.User.ID)
+		require.Equal(t, "alice", got.User.Username)
+		require.Equal(t, "alice@example.com", got.User.Email)
+		require.NotContains(t, string(body), "password")
+		require.NotContains(t, string(body), "$2")
+
+		require.NotEmpty(t, cookieValue(resp, "access_token"))
+		require.NotEmpty(t, cookieValue(resp, "refresh_token"))
+	})
+
+	t.Run("register rejects duplicate email", func(t *testing.T) {
+		payload := userPayload{
+			Username: "dupuser",
+			Email:    "duplicate@example.com",
+			Password: "secret123",
+		}
+		resp, body := env.postJSON(t, "/register", payload)
+		require.Equal(t, http.StatusCreated, resp.StatusCode, string(body))
+
+		resp, body = env.postJSON(t, "/register", payload)
+		require.Equal(t, http.StatusConflict, resp.StatusCode, string(body))
+	})
+
+	t.Run("register validates input", func(t *testing.T) {
+		resp, body := env.postJSON(t, "/register", userPayload{
+			Username: "ab",
+			Email:    "not-an-email",
+			Password: "123",
+		})
+		require.Equal(t, http.StatusBadRequest, resp.StatusCode, string(body))
+	})
+
+	t.Run("login returns tokens for valid credentials", func(t *testing.T) {
+		payload := userPayload{
+			Username: "bob",
+			Email:    "bob@example.com",
+			Password: "secret123",
+		}
+		resp, body := env.postJSON(t, "/register", payload)
+		require.Equal(t, http.StatusCreated, resp.StatusCode, string(body))
+
+		resp, body = env.postJSON(t, "/login", payload)
+		require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+
+		var got authResponse
+		require.NoError(t, json.Unmarshal(body, &got))
+		require.Equal(t, payload.Email, got.User.Email)
+		require.NotEmpty(t, cookieValue(resp, "access_token"))
+		require.NotEmpty(t, cookieValue(resp, "refresh_token"))
+	})
+
+	t.Run("login rejects wrong password", func(t *testing.T) {
+		payload := userPayload{
+			Username: "carol",
+			Email:    "carol@example.com",
+			Password: "secret123",
+		}
+		resp, body := env.postJSON(t, "/register", payload)
+		require.Equal(t, http.StatusCreated, resp.StatusCode, string(body))
+
+		resp, body = env.postJSON(t, "/login", userPayload{
+			Email:    payload.Email,
+			Password: "wrong-password",
+		})
+		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, string(body))
+	})
+
+	t.Run("login rejects unknown user", func(t *testing.T) {
+		resp, body := env.postJSON(t, "/login", userPayload{
+			Email:    "missing@example.com",
+			Password: "secret123",
+		})
+		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, string(body))
+	})
+}
+
+func newAuthTestEnv(t *testing.T) *authTestEnv {
+	t.Helper()
+
+	ctx := context.Background()
+	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "mongo:7.0",
+			ExposedPorts: []string{"27017/tcp"},
+			Cmd:          []string{"mongod", "--replSet", "rs0", "--bind_ip_all"},
+			WaitingFor:   wait.ForListeningPort("27017/tcp").WithStartupTimeout(2 * time.Minute),
+		},
+		Started: true,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, container.Terminate(context.Background()))
+	})
+
+	host, err := container.Host(ctx)
+	require.NoError(t, err)
+	port, err := container.MappedPort(ctx, "27017/tcp")
+	require.NoError(t, err)
+	uri := fmt.Sprintf("mongodb://%s:%s", host, port.Port())
+
+	initReplicaSet(t, ctx, uri)
+
+	dbURI := fmt.Sprintf("%s/?replicaSet=rs0&directConnection=true", uri)
+	client, err := mongodriver.Connect(options.Client().ApplyURI(dbURI))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, client.Disconnect(context.Background()))
+	})
+
+	db := client.Database(testDatabase)
+	require.NoError(t, db.Drop(ctx))
+
+	cfg := config.TestConfig()
+	cfg.DB.MongoURI = dbURI
+	cfg.DB.MongoDatabase = testDatabase
+
+	uow := mongorepo.NewMongoUnitOfWork(client, testDatabase)
+	userRepo := mongorepo.NewMongoUserRepo(db, nil)
+	tokenRepo := mongorepo.NewMongoTokenRepo(db, nil)
+	tokenService := services.NewTokenService(cfg.SerivceName)
+	authService := services.NewAuthService(uow, &hasher.Hasher{}, userRepo, tokenRepo, tokenService, cfg, zap.NewNop())
+
+	handler := presentation.NewHTTPHandler(authService)
+	mux := http.NewServeMux()
+	handler.RegisterRoutes(mux)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	return &authTestEnv{
+		server:     server,
+		httpClient: &http.Client{Timeout: 10 * time.Second},
+	}
+}
+
+func initReplicaSet(t *testing.T, ctx context.Context, uri string) {
+	t.Helper()
+
+	client, err := mongodriver.Connect(options.Client().ApplyURI(uri + "/?directConnection=true"))
+	require.NoError(t, err)
+	defer client.Disconnect(ctx)
+
+	cfg := bson.D{
+		{Key: "_id", Value: "rs0"},
+		{Key: "members", Value: bson.A{
+			bson.D{{Key: "_id", Value: 0}, {Key: "host", Value: "localhost:27017"}},
+		}},
+	}
+	err = client.Database("admin").RunCommand(ctx, bson.D{{Key: "replSetInitiate", Value: cfg}}).Err()
+	if err != nil {
+		var cmdErr mongodriver.CommandError
+		if !(errors.As(err, &cmdErr) && cmdErr.Code == 23) {
+			require.NoError(t, err)
+		}
+	}
+
+	require.Eventually(t, func() bool {
+		var hello struct {
+			IsWritablePrimary bool `bson:"isWritablePrimary"`
+		}
+		if err := client.Database("admin").RunCommand(ctx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err != nil {
+			return false
+		}
+		return hello.IsWritablePrimary
+	}, time.Minute, 500*time.Millisecond, "replica set did not elect a primary")
+}
+
+func (e *authTestEnv) postJSON(t *testing.T, path string, payload any) (*http.Response, []byte) {
+	t.Helper()
+
+	body, err := json.Marshal(payload)
+	require.NoError(t, err)
+	req, err := http.NewRequest(http.MethodPost, e.server.URL+path, bytes.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := e.httpClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp, data
+}
+
+func cookieValue(resp *http.Response, name string) string {
+	for _, c := range resp.Cookies() {
+		if c.Name == name {
+			return c.Value
+		}
+	}
+	return ""
+}

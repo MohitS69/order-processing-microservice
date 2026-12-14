@@ -21,7 +21,7 @@ func TestInmemTokenRepo(t *testing.T) {
 		got := len(repo.db)
 		want := 1
 		if got != want {
-			t.Errorf("got: , want: ", got, want)
+			t.Errorf("got: %d, want: %d", got, want)
 		}
 	})
 	t.Run("should update the user in the db", func(t *testing.T) {

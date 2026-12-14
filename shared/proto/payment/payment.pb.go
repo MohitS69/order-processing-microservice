@@ -21,28 +21,28 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type ReservePaymentRequest struct {
+type ChargePaymentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
-	Amount        string                 `protobuf:"bytes,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	Amount        int32                  `protobuf:"varint,2,opt,name=amount,proto3" json:"amount,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReservePaymentRequest) Reset() {
-	*x = ReservePaymentRequest{}
+func (x *ChargePaymentRequest) Reset() {
+	*x = ChargePaymentRequest{}
 	mi := &file_shared_proto_payment_payment_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReservePaymentRequest) String() string {
+func (x *ChargePaymentRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReservePaymentRequest) ProtoMessage() {}
+func (*ChargePaymentRequest) ProtoMessage() {}
 
-func (x *ReservePaymentRequest) ProtoReflect() protoreflect.Message {
+func (x *ChargePaymentRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_shared_proto_payment_payment_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -54,46 +54,46 @@ func (x *ReservePaymentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReservePaymentRequest.ProtoReflect.Descriptor instead.
-func (*ReservePaymentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ChargePaymentRequest.ProtoReflect.Descriptor instead.
+func (*ChargePaymentRequest) Descriptor() ([]byte, []int) {
 	return file_shared_proto_payment_payment_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *ReservePaymentRequest) GetOrderId() string {
+func (x *ChargePaymentRequest) GetOrderId() string {
 	if x != nil {
 		return x.OrderId
 	}
 	return ""
 }
 
-func (x *ReservePaymentRequest) GetAmount() string {
+func (x *ChargePaymentRequest) GetAmount() int32 {
 	if x != nil {
 		return x.Amount
 	}
-	return ""
+	return 0
 }
 
-type ReservePaymentResponse struct {
+type ChargePaymentResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PaymentId     string                 `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReservePaymentResponse) Reset() {
-	*x = ReservePaymentResponse{}
+func (x *ChargePaymentResponse) Reset() {
+	*x = ChargePaymentResponse{}
 	mi := &file_shared_proto_payment_payment_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReservePaymentResponse) String() string {
+func (x *ChargePaymentResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReservePaymentResponse) ProtoMessage() {}
+func (*ChargePaymentResponse) ProtoMessage() {}
 
-func (x *ReservePaymentResponse) ProtoReflect() protoreflect.Message {
+func (x *ChargePaymentResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_shared_proto_payment_payment_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -105,12 +105,12 @@ func (x *ReservePaymentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReservePaymentResponse.ProtoReflect.Descriptor instead.
-func (*ReservePaymentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ChargePaymentResponse.ProtoReflect.Descriptor instead.
+func (*ChargePaymentResponse) Descriptor() ([]byte, []int) {
 	return file_shared_proto_payment_payment_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *ReservePaymentResponse) GetPaymentId() string {
+func (x *ChargePaymentResponse) GetPaymentId() string {
 	if x != nil {
 		return x.PaymentId
 	}
@@ -209,11 +209,11 @@ var File_shared_proto_payment_payment_proto protoreflect.FileDescriptor
 
 const file_shared_proto_payment_payment_proto_rawDesc = "" +
 	"\n" +
-	"\"shared/proto/payment/payment.proto\x12\bpayments\"J\n" +
-	"\x15ReservePaymentRequest\x12\x19\n" +
+	"\"shared/proto/payment/payment.proto\x12\bpayments\"I\n" +
+	"\x14ChargePaymentRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x12\x16\n" +
-	"\x06amount\x18\x02 \x01(\tR\x06amount\"7\n" +
-	"\x16ReservePaymentResponse\x12\x1d\n" +
+	"\x06amount\x18\x02 \x01(\x05R\x06amount\"6\n" +
+	"\x15ChargePaymentResponse\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\"5\n" +
 	"\x14RefundPaymentRequest\x12\x1d\n" +
@@ -221,9 +221,9 @@ const file_shared_proto_payment_payment_proto_rawDesc = "" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\"6\n" +
 	"\x15RefundPaymentResponse\x12\x1d\n" +
 	"\n" +
-	"payment_id\x18\x01 \x01(\tR\tpaymentId2\xb7\x01\n" +
-	"\x0ePaymentService\x12S\n" +
-	"\x0eReservePayment\x12\x1f.payments.ReservePaymentRequest\x1a .payments.ReservePaymentResponse\x12P\n" +
+	"payment_id\x18\x01 \x01(\tR\tpaymentId2\xb4\x01\n" +
+	"\x0ePaymentService\x12P\n" +
+	"\rChargePayment\x12\x1e.payments.ChargePaymentRequest\x1a\x1f.payments.ChargePaymentResponse\x12P\n" +
 	"\rRefundPayment\x12\x1e.payments.RefundPaymentRequest\x1a\x1f.payments.RefundPaymentResponseB\x16Z\x14shared/proto/paymentb\x06proto3"
 
 var (
@@ -240,15 +240,15 @@ func file_shared_proto_payment_payment_proto_rawDescGZIP() []byte {
 
 var file_shared_proto_payment_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_shared_proto_payment_payment_proto_goTypes = []any{
-	(*ReservePaymentRequest)(nil),  // 0: payments.ReservePaymentRequest
-	(*ReservePaymentResponse)(nil), // 1: payments.ReservePaymentResponse
-	(*RefundPaymentRequest)(nil),   // 2: payments.RefundPaymentRequest
-	(*RefundPaymentResponse)(nil),  // 3: payments.RefundPaymentResponse
+	(*ChargePaymentRequest)(nil),  // 0: payments.ChargePaymentRequest
+	(*ChargePaymentResponse)(nil), // 1: payments.ChargePaymentResponse
+	(*RefundPaymentRequest)(nil),  // 2: payments.RefundPaymentRequest
+	(*RefundPaymentResponse)(nil), // 3: payments.RefundPaymentResponse
 }
 var file_shared_proto_payment_payment_proto_depIdxs = []int32{
-	0, // 0: payments.PaymentService.ReservePayment:input_type -> payments.ReservePaymentRequest
+	0, // 0: payments.PaymentService.ChargePayment:input_type -> payments.ChargePaymentRequest
 	2, // 1: payments.PaymentService.RefundPayment:input_type -> payments.RefundPaymentRequest
-	1, // 2: payments.PaymentService.ReservePayment:output_type -> payments.ReservePaymentResponse
+	1, // 2: payments.PaymentService.ChargePayment:output_type -> payments.ChargePaymentResponse
 	3, // 3: payments.PaymentService.RefundPayment:output_type -> payments.RefundPaymentResponse
 	2, // [2:4] is the sub-list for method output_type
 	0, // [0:2] is the sub-list for method input_type

@@ -3,6 +3,7 @@ package presentation
 import (
 	"auth-service/internal/app/services"
 	"auth-service/internal/domain"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -42,6 +43,10 @@ func (h *HTTPHandler) RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := h.authService.Register(r.Context(), &req)
 	if err != nil {
+		if errors.Is(err, domain.ErrorUserAlreadyExists) {
+			writeError(w, http.StatusConflict, err)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -84,7 +89,11 @@ func (h *HTTPHandler) MeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := h.authService.Me(r.Context(), tokenCookie.Value)
 	if err != nil {
-		writeError(w, http.StatusNotFound, err)
+		if errors.Is(err, domain.ErrorUserNotFound) {
+			writeError(w, http.StatusNotFound, err)
+			return
+		}
+		writeError(w, http.StatusUnauthorized, err)
 		return
 	}
 

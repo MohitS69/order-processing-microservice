@@ -6,6 +6,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type MongoTokenRepo struct {
@@ -22,13 +23,13 @@ func NewMongoTokenRepo(conn *mongo.Database, session *mongo.Session) *MongoToken
 }
 
 func (r *MongoTokenRepo) Create(ctx context.Context, token *domain.Token) error {
-	_, err := r.coll.InsertOne(mongo.NewSessionContext(ctx, r.session), token)
+	_, err := r.coll.InsertOne(sessionContext(ctx, r.session), token)
 	return err
 }
 
 func (r *MongoTokenRepo) FindByToken(ctx context.Context, token string) (*domain.Token, error) {
 	var t domain.Token
-	err := r.coll.FindOne(mongo.NewSessionContext(ctx, r.session), bson.M{"token": token}).Decode(&t)
+	err := r.coll.FindOne(sessionContext(ctx, r.session), bson.M{"token": token}).Decode(&t)
 	if err != nil {
 		return nil, err
 	}
@@ -36,10 +37,24 @@ func (r *MongoTokenRepo) FindByToken(ctx context.Context, token string) (*domain
 }
 
 func (r *MongoTokenRepo) DeleteByUserID(ctx context.Context, userID string) error {
-	_, err := r.coll.DeleteMany(mongo.NewSessionContext(ctx, r.session), bson.M{"user_id": userID})
+	_, err := r.coll.DeleteMany(sessionContext(ctx, r.session), bson.M{"user_id": userID})
 	return err
 }
 func (r *MongoTokenRepo) Update(ctx context.Context, token *domain.Token) error {
-	_, err := r.coll.UpdateOne(mongo.NewSessionContext(ctx, r.session), bson.M{"_id": token.ID}, token)
+	update := bson.M{
+		"$set": bson.M{
+			"token":   token.Token,
+			"user_id": token.UserID,
+		},
+		"$setOnInsert": bson.M{
+			"_id": token.ID,
+		},
+	}
+	_, err := r.coll.UpdateOne(
+		sessionContext(ctx, r.session),
+		bson.M{"user_id": token.UserID},
+		update,
+		options.UpdateOne().SetUpsert(true),
+	)
 	return err
 }

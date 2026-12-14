@@ -12,17 +12,17 @@ import (
 )
 
 type GetOrdersEndpoint struct {
-	*params.OrderRouteParams
+	params.OrderRouteParams
 }
 
-func NewGetOrdersEndpoint(params *params.OrderRouteParams) *GetOrdersEndpoint {
+func NewGetOrdersEndpoint(params params.OrderRouteParams) *GetOrdersEndpoint {
 	return &GetOrdersEndpoint{
 		OrderRouteParams: params,
 	}
 }
 
 func (e *GetOrdersEndpoint) MapEndpoint() {
-	e.OrderGroup.GET("", e.handler())
+	e.OrderGroup.GET("/", e.handler())
 }
 
 func (e *GetOrdersEndpoint) handler() gin.HandlerFunc {

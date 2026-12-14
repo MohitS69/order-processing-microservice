@@ -1,0 +1,15 @@
+binary_name := "delivery-service"
+
+# Build the service
+build:
+    go build -o bin/{{binary_name}} .
+
+# Build and run the service
+run: build
+    ./bin/{{binary_name}}
+
+# Clean build artifacts
+clean:
+    go clean
+    rm -f bin/{{binary_name}}
+

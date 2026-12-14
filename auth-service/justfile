@@ -1,0 +1,24 @@
+
+binary_name := "auth-service"
+
+# Build the service
+build:
+    @echo "Building {{binary_name}}..."
+    go build -o bin/{{binary_name}} ./cmd
+
+# Build and run the service
+run: build
+    @echo "Running {{binary_name}}..."
+    ./bin/{{binary_name}}
+
+# Clean build artifacts
+clean:
+    @echo "Cleaning up..."
+    go clean
+    rm -f bin/{{binary_name}}
+
+# Run in development mode
+dev:
+    @echo "Running {{binary_name}} in development mode..."
+    air
+

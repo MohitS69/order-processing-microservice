@@ -6,12 +6,6 @@ import (
 	"sync"
 )
 
-type OrderRepository interface {
-	Save(ctx context.Context, order *models.Order) error
-	FindByID(ctx context.Context, id string) (*models.Order, error)
-	FindAll(ctx context.Context) ([]*models.Order, error)
-}
-
 type InMemoryOrderRepository struct {
 	mu     sync.RWMutex
 	orders map[string]*models.Order
@@ -30,22 +24,26 @@ func (r *InMemoryOrderRepository) Save(ctx context.Context, order *models.Order)
 	return nil
 }
 
-func (r *InMemoryOrderRepository) FindByID(ctx context.Context, id string) (*models.Order, error) {
+func (r *InMemoryOrderRepository) FindOne(ctx context.Context, order *models.Order) (models.Order, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	order, ok := r.orders[id]
+	o, ok := r.orders[order.ID]
 	if !ok {
-		return nil, nil
+		return models.Order{}, nil
 	}
-	return order, nil
+	return *o, nil
 }
 
-func (r *InMemoryOrderRepository) FindAll(ctx context.Context) ([]*models.Order, error) {
+func (r *InMemoryOrderRepository) PlaceOrder(ctx context.Context, order *models.Order) error {
+	return r.Save(ctx, order)
+}
+
+func (r *InMemoryOrderRepository) FindAll(ctx context.Context, order *models.Order) ([]models.Order, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	orders := make([]*models.Order, 0, len(r.orders))
-	for _, order := range r.orders {
-		orders = append(orders, order)
+	orders := make([]models.Order, 0, len(r.orders))
+	for _, o := range r.orders {
+		orders = append(orders, *o)
 	}
 	return orders, nil
 }

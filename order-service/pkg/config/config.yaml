@@ -11,7 +11,8 @@ db:
     pg_max_connection_lifetime: 10
     pg_database: ""
 kafka:
-    brokers: "${KAFKA_BROKERS}"
+    brokers:
+        - "${KAFKA_BROKERS}"
 grpc:
-    payment_service: "payment-service:6000"
-    inventory_service: "inventory-service:6001"
+    payment_service: "localhost:6000"
+    inventory_service: "localhost:6001"

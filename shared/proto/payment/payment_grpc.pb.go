@@ -19,15 +19,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PaymentService_ReservePayment_FullMethodName = "/payments.PaymentService/ReservePayment"
-	PaymentService_RefundPayment_FullMethodName  = "/payments.PaymentService/RefundPayment"
+	PaymentService_ChargePayment_FullMethodName = "/payments.PaymentService/ChargePayment"
+	PaymentService_RefundPayment_FullMethodName = "/payments.PaymentService/RefundPayment"
 )
 
 // PaymentServiceClient is the client API for PaymentService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type PaymentServiceClient interface {
-	ReservePayment(ctx context.Context, in *ReservePaymentRequest, opts ...grpc.CallOption) (*ReservePaymentResponse, error)
+	ChargePayment(ctx context.Context, in *ChargePaymentRequest, opts ...grpc.CallOption) (*ChargePaymentResponse, error)
 	RefundPayment(ctx context.Context, in *RefundPaymentRequest, opts ...grpc.CallOption) (*RefundPaymentResponse, error)
 }
 
@@ -39,10 +39,10 @@ func NewPaymentServiceClient(cc grpc.ClientConnInterface) PaymentServiceClient {
 	return &paymentServiceClient{cc}
 }
 
-func (c *paymentServiceClient) ReservePayment(ctx context.Context, in *ReservePaymentRequest, opts ...grpc.CallOption) (*ReservePaymentResponse, error) {
+func (c *paymentServiceClient) ChargePayment(ctx context.Context, in *ChargePaymentRequest, opts ...grpc.CallOption) (*ChargePaymentResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReservePaymentResponse)
-	err := c.cc.Invoke(ctx, PaymentService_ReservePayment_FullMethodName, in, out, cOpts...)
+	out := new(ChargePaymentResponse)
+	err := c.cc.Invoke(ctx, PaymentService_ChargePayment_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func (c *paymentServiceClient) RefundPayment(ctx context.Context, in *RefundPaym
 // All implementations must embed UnimplementedPaymentServiceServer
 // for forward compatibility.
 type PaymentServiceServer interface {
-	ReservePayment(context.Context, *ReservePaymentRequest) (*ReservePaymentResponse, error)
+	ChargePayment(context.Context, *ChargePaymentRequest) (*ChargePaymentResponse, error)
 	RefundPayment(context.Context, *RefundPaymentRequest) (*RefundPaymentResponse, error)
 	mustEmbedUnimplementedPaymentServiceServer()
 }
@@ -75,8 +75,8 @@ type PaymentServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedPaymentServiceServer struct{}
 
-func (UnimplementedPaymentServiceServer) ReservePayment(context.Context, *ReservePaymentRequest) (*ReservePaymentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ReservePayment not implemented")
+func (UnimplementedPaymentServiceServer) ChargePayment(context.Context, *ChargePaymentRequest) (*ChargePaymentResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ChargePayment not implemented")
 }
 func (UnimplementedPaymentServiceServer) RefundPayment(context.Context, *RefundPaymentRequest) (*RefundPaymentResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RefundPayment not implemented")
@@ -102,20 +102,20 @@ func RegisterPaymentServiceServer(s grpc.ServiceRegistrar, srv PaymentServiceSer
 	s.RegisterService(&PaymentService_ServiceDesc, srv)
 }
 
-func _PaymentService_ReservePayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReservePaymentRequest)
+func _PaymentService_ChargePayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ChargePaymentRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PaymentServiceServer).ReservePayment(ctx, in)
+		return srv.(PaymentServiceServer).ChargePayment(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PaymentService_ReservePayment_FullMethodName,
+		FullMethod: PaymentService_ChargePayment_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PaymentServiceServer).ReservePayment(ctx, req.(*ReservePaymentRequest))
+		return srv.(PaymentServiceServer).ChargePayment(ctx, req.(*ChargePaymentRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -146,8 +146,8 @@ var PaymentService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*PaymentServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "ReservePayment",
-			Handler:    _PaymentService_ReservePayment_Handler,
+			MethodName: "ChargePayment",
+			Handler:    _PaymentService_ChargePayment_Handler,
 		},
 		{
 			MethodName: "RefundPayment",
