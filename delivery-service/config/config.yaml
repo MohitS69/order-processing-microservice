@@ -5,6 +5,7 @@ env: "development"
 kafka:
     brokers:
         - "${KAFKA_BROKERS}"
+    order_created_topic: "order.created"
 otel:
     enabled: true
     sdk_disabled: false

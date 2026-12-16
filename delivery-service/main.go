@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"delivery-service/config"
+	"delivery-service/consumer"
 	"delivery-service/handler"
 )
 
@@ -46,13 +47,29 @@ func run() error {
 	logger := tel.Logger
 	logger.Info("Starting service", "service", cfg.ServiceName)
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	var kafkaConsumer *consumer.Consumer
+	if len(cfg.Kafka.Brokers) > 0 {
+		c, err := consumer.New(cfg.Kafka.Brokers, cfg.Kafka.OrderCreatedTopic, logger)
+		if err != nil {
+			logger.Warn("Kafka consumer disabled", "error", err)
+		} else {
+			kafkaConsumer = c
+			defer kafkaConsumer.Close()
+			go func() {
+				if err := kafkaConsumer.Run(ctx); err != nil {
+					logger.Error("Kafka consumer stopped", "error", err)
+				}
+			}()
+		}
+	}
+
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.HTTPPort),
 		Handler: handler.NewHTTPHandler(cfg.ServiceName),
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
 
 	errCh := make(chan error, 1)
 	go func() {

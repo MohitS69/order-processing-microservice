@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 type PlaceOrderHandler struct {
@@ -56,10 +57,18 @@ func (h *PlaceOrderHandler) Handle(ctx context.Context, cmd *PlaceOrderCommand) 
 		Amount:    float64(cmd.Amount),
 		Status:    models.OrderStatusCreated,
 	}
-	if err := h.repo.PlaceOrder(ctx, order); err != nil {
+	queryCtx, span := telemetry.StartInternalSpan(ctx, "Create Order Query",
+		attribute.String("db.system", "in-memory"),
+		attribute.String("db.operation.name", "place_order"),
+		attribute.String("order.id", orderId),
+	)
+	if err := h.repo.PlaceOrder(queryCtx, order); err != nil {
+		telemetry.RecordSpanError(span, err)
+		span.End()
 		telemetry.RecordOrderFailed(ctx)
 		return nil, err
 	}
+	span.End()
 	telemetry.RecordOrderCreated(ctx)
 
 	return &dtos.PlaceOrderCommandResponse{

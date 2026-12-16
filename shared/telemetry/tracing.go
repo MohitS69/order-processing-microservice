@@ -65,22 +65,6 @@ func StartRPCServerSpan(ctx context.Context, name string, attrs ...attribute.Key
 	)
 }
 
-func StartProducerSpan(ctx context.Context, name, topic, orderID string, extra ...attribute.KeyValue) (context.Context, trace.Span) {
-	attrs := []attribute.KeyValue{
-		attribute.String("messaging.system", "kafka"),
-		attribute.String("messaging.destination.name", topic),
-		attribute.String("messaging.operation.type", "publish"),
-	}
-	if orderID != "" {
-		attrs = append(attrs, attribute.String("order.id", orderID))
-	}
-	attrs = append(attrs, extra...)
-	return Tracer().Start(ctx, name,
-		trace.WithSpanKind(trace.SpanKindProducer),
-		trace.WithAttributes(attrs...),
-	)
-}
-
 func AddEvent(ctx context.Context, name string, attrs ...attribute.KeyValue) {
 	span := trace.SpanFromContext(ctx)
 	if span.IsRecording() {
@@ -141,16 +125,6 @@ func InjectGRPCContext(ctx context.Context) context.Context {
 		newMD.Set(key, value)
 	}
 	return metadata.NewOutgoingContext(ctx, newMD)
-}
-
-func InjectKafkaHeaders(ctx context.Context) map[string]string {
-	carrier := propagation.MapCarrier{}
-	otel.GetTextMapPropagator().Inject(ctx, carrier)
-	headers := make(map[string]string, len(carrier))
-	for key, value := range carrier {
-		headers[key] = value
-	}
-	return headers
 }
 
 func ExtractTraceParent(ctx context.Context, traceParent string) context.Context {

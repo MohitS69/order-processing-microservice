@@ -107,9 +107,6 @@ func NewPlaceOrderSaga(
 		SetName("Publish Order Created").
 		Action(func(ctx context.Context, data *dtos.PlaceOrderSagaData) error {
 			slog.InfoContext(ctx, "Publishing OrderCreated event", "order_id", data.OrderId)
-			ctx, span := telemetry.StartProducerSpan(ctx, "Publish OrderCreated", OrderCreatedTopic, data.OrderId)
-			defer span.End()
-
 			event := events.OrderCreatedEvent{
 				OrderId:       data.OrderId,
 				ProductId:     data.ProductId,
@@ -121,27 +118,14 @@ func NewPlaceOrderSaga(
 			}
 			payload, err := json.Marshal(event)
 			if err != nil {
-				telemetry.RecordSpanError(span, err)
 				return fmt.Errorf("failed to marshal event: %w", err)
 			}
-			err = producer.Publish(ctx, OrderCreatedTopic, []byte(data.OrderId), payload)
-			if err != nil {
-				telemetry.RecordSpanError(span, err)
-				return err
-			}
-			return nil
+			return producer.Publish(ctx, OrderCreatedTopic, []byte(data.OrderId), payload)
 		})
 
 	saga.SetFailureCompensation(func(ctx context.Context, data *dtos.PlaceOrderSagaData, cause error) error {
 		slog.WarnContext(ctx, "Publishing OrderCreationFailed event", "order_id", data.OrderId, "error", cause)
 		ctx = telemetry.WithCompensation(ctx, "publish_order_failed")
-		ctx, span := telemetry.StartProducerSpan(ctx, "Publish OrderCreationFailed", OrderFailedTopic, data.OrderId,
-			attribute.Bool("saga.compensation", true),
-			attribute.String("compensation.operation", "publish_order_failed"),
-			attribute.String("error.type", telemetry.ErrorType(cause)),
-		)
-		defer span.End()
-		telemetry.AddEvent(ctx, "saga.compensation.started")
 
 		event := events.OrderCreationFailedEvent{
 			OrderId:       data.OrderId,
@@ -149,17 +133,13 @@ func NewPlaceOrderSaga(
 		}
 		payload, err := json.Marshal(event)
 		if err != nil {
-			telemetry.RecordSpanError(span, err)
 			telemetry.RecordSagaCompensation(ctx, "publish_order_failed", false)
 			return err
 		}
-		err = producer.Publish(ctx, OrderFailedTopic, []byte(data.OrderId), payload)
-		if err != nil {
-			telemetry.RecordSpanError(span, err)
+		if err := producer.Publish(ctx, OrderFailedTopic, []byte(data.OrderId), payload); err != nil {
 			telemetry.RecordSagaCompensation(ctx, "publish_order_failed", false)
 			return err
 		}
-		telemetry.AddEvent(ctx, "saga.compensation.completed")
 		telemetry.RecordSagaCompensation(ctx, "publish_order_failed", true)
 		return nil
 	})

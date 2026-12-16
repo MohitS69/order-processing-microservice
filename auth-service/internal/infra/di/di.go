@@ -9,6 +9,8 @@ import (
 	"auth-service/internal/presentation"
 	"log/slog"
 
+	"go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/v2/mongo/otelmongo"
+
 	"github.com/samber/do/v2"
 	mongo_driver "go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -26,7 +28,11 @@ func SetupDI() *do.RootScope {
 	// MongoDB Client
 	do.Provide(injector, func(i do.Injector) (*mongo_driver.Client, error) {
 		cfg := do.MustInvoke[*config.Config](i)
-		client, err := mongo_driver.Connect(options.Client().ApplyURI(cfg.DB.MongoURI))
+		client, err := mongo_driver.Connect(
+			options.Client().
+				ApplyURI(cfg.DB.MongoURI).
+				SetMonitor(otelmongo.NewMonitor()),
+		)
 		if err != nil {
 			return nil, err
 		}

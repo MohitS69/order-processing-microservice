@@ -5,6 +5,9 @@ import (
 	contract "order-service/internal/orders/contracts"
 	"order-service/internal/orders/features/get_orders/dtos"
 	"order-service/internal/orders/models"
+	"shared/telemetry"
+
+	"go.opentelemetry.io/otel/attribute"
 )
 
 type GetOrdersHandler struct {
@@ -18,8 +21,15 @@ func NewGetOrdersHandler(repo contract.OrderRepository) *GetOrdersHandler {
 }
 
 func (h *GetOrdersHandler) Handle(ctx context.Context, query *GetOrdersQuery) (*dtos.GetOrdersResponse, error) {
+	ctx, span := telemetry.StartInternalSpan(ctx, "List Orders Query",
+		attribute.String("db.system", "in-memory"),
+		attribute.String("db.operation.name", "find_all"),
+	)
+	defer span.End()
+
 	orders, err := h.repo.FindAll(ctx, &models.Order{})
 	if err != nil {
+		telemetry.RecordSpanError(span, err)
 		return nil, err
 	}
 

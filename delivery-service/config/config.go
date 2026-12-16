@@ -19,7 +19,8 @@ type Config struct {
 }
 
 type KafkaConfig struct {
-	Brokers []string `mapstructure:"brokers"`
+	Brokers           []string `mapstructure:"brokers"`
+	OrderCreatedTopic string   `mapstructure:"order_created_topic"`
 }
 
 type OTelConfig struct {
@@ -69,6 +70,19 @@ func MustLoad() *Config {
 	if err := v.Unmarshal(&config); err != nil {
 		slog.Error("Error while unmarshalling config", "error", err)
 		os.Exit(1)
+	}
+
+	if len(config.Kafka.Brokers) == 1 && strings.Contains(config.Kafka.Brokers[0], ",") {
+		parts := strings.Split(config.Kafka.Brokers[0], ",")
+		config.Kafka.Brokers = make([]string, 0, len(parts))
+		for _, part := range parts {
+			if broker := strings.TrimSpace(part); broker != "" {
+				config.Kafka.Brokers = append(config.Kafka.Brokers, broker)
+			}
+		}
+	}
+	if config.Kafka.OrderCreatedTopic == "" {
+		config.Kafka.OrderCreatedTopic = "order.created"
 	}
 
 	return &config

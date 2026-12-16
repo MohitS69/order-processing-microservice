@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"shared/telemetry"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/plugin/kotel"
 )
 
 type Producer struct {
@@ -15,14 +15,17 @@ type Producer struct {
 }
 
 func NewProducer(brokers []string) (*Producer, error) {
+	kotelService := kotel.NewKotel(
+		kotel.WithTracer(kotel.NewTracer()),
+		kotel.WithMeter(kotel.NewMeter()),
+	)
 	client, err := kgo.NewClient(
 		kgo.SeedBrokers(brokers...),
-		// Add timeout for requests to prevent indefinite hanging
 		kgo.RequestTimeoutOverhead(10*time.Second),
 		kgo.ProduceRequestTimeout(10*time.Second),
-		// Retry configuration
 		kgo.RequestRetries(3),
 		kgo.AllowAutoTopicCreation(),
+		kgo.WithHooks(kotelService.Hooks()...),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create kafka client: %w", err)
@@ -40,7 +43,6 @@ func NewProducer(brokers []string) (*Producer, error) {
 }
 
 func (p *Producer) Publish(ctx context.Context, topic string, key, value []byte) error {
-	start := time.Now()
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
@@ -48,24 +50,17 @@ func (p *Producer) Publish(ctx context.Context, topic string, key, value []byte)
 	}
 
 	record := &kgo.Record{
-		Topic: topic,
-		Key:   key,
-		Value: value,
-	}
-	for key, value := range telemetry.InjectKafkaHeaders(ctx) {
-		record.Headers = append(record.Headers, kgo.RecordHeader{
-			Key:   key,
-			Value: []byte(value),
-		})
+		Topic:   topic,
+		Key:     key,
+		Value:   value,
+		Context: ctx,
 	}
 
 	results := p.client.ProduceSync(ctx, record)
 	if err := results.FirstErr(); err != nil {
-		telemetry.RecordKafkaPublish(ctx, topic, time.Since(start), false)
 		return fmt.Errorf("failed to produce record to topic %s: %w", topic, err)
 	}
 
-	telemetry.RecordKafkaPublish(ctx, topic, time.Since(start), true)
 	slog.InfoContext(ctx, "Published message to topic", "topic", topic)
 	return nil
 }

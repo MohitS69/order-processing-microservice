@@ -28,9 +28,6 @@ type instruments struct {
 	paymentChargeDuration metric.Float64Histogram
 	paymentCharge         metric.Int64Counter
 	paymentRefund         metric.Int64Counter
-
-	messagingPublishDuration metric.Float64Histogram
-	messagingPublish         metric.Int64Counter
 }
 
 var (
@@ -73,10 +70,6 @@ func initInstruments() {
 		inst.paymentCharge, _ = meter.Int64Counter("payment.charge")
 		inst.paymentRefund, _ = meter.Int64Counter("payment.refund")
 
-		inst.messagingPublishDuration, _ = meter.Float64Histogram(
-			"messaging.publish.duration", metric.WithUnit("s"),
-		)
-		inst.messagingPublish, _ = meter.Int64Counter("messaging.publish")
 	})
 }
 
@@ -202,19 +195,5 @@ func RecordPaymentRefund(ctx context.Context, success bool) {
 		metricState.inst.paymentRefund.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("outcome", outcome(success)),
 		))
-	}
-}
-
-func RecordKafkaPublish(ctx context.Context, topic string, duration time.Duration, success bool) {
-	initInstruments()
-	attrs := metric.WithAttributes(
-		attribute.String("messaging.destination.name", topic),
-		attribute.String("outcome", outcome(success)),
-	)
-	if metricState.inst.messagingPublishDuration != nil {
-		metricState.inst.messagingPublishDuration.Record(ctx, duration.Seconds(), attrs)
-	}
-	if metricState.inst.messagingPublish != nil {
-		metricState.inst.messagingPublish.Add(ctx, 1, attrs)
 	}
 }

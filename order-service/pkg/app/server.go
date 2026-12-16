@@ -38,7 +38,7 @@ func TelemetryMiddleware(logger *slog.Logger) gin.HandlerFunc {
 
 		ctx := telemetry.ExtractHTTPContext(c.Request.Context(), c.Request.Header)
 		var span trace.Span
-		if method == http.MethodPost && route == "/" {
+		if route != "/health" {
 			ctx, span = telemetry.StartHTTPServerSpan(ctx, method, route, c.Request.Host)
 		}
 		c.Request = c.Request.WithContext(ctx)

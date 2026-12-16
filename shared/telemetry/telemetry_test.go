@@ -84,11 +84,6 @@ func TestGRPCAndKafkaPropagationHelpers(t *testing.T) {
 		t.Fatal("expected traceparent to propagate through gRPC metadata")
 	}
 
-	headers := InjectKafkaHeaders(ctx)
-	if headers["traceparent"] == "" {
-		t.Fatal("expected traceparent in Kafka headers")
-	}
-
 	orderCtx := WithOrderContext(ctx, "order-1", "product-1", 2, 100)
 	if got := OrderFromContext(orderCtx).OrderID; got != "order-1" {
 		t.Errorf("got order id %q, want order-1", got)

@@ -24,7 +24,7 @@ run-order-service:
 
 [private]
 run-delivery-service:
-    cd delivery-service && mkdir -p bin && go build -o bin/delivery-service . && exec ./bin/delivery-service
+    cd delivery-service && mkdir -p bin && go build -o bin/delivery-service . && KAFKA_BROKERS="${KAFKA_BROKERS:-localhost:9092}" exec ./bin/delivery-service
 
 # Build all services
 build-all:

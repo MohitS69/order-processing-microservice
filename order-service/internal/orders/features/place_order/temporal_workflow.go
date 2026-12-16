@@ -14,7 +14,6 @@ import (
 	"order-service/pkg/grpc"
 	"order-service/pkg/kafka"
 
-	"go.opentelemetry.io/otel/attribute"
 	temporal "go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
@@ -153,16 +152,12 @@ func (a *Activities) PublishOrderCreatedActivity(ctx context.Context, input Publ
 	event := input.Event
 	ctx = telemetry.ExtractTraceParent(ctx, input.TraceParent)
 	ctx = telemetry.WithOrderContext(ctx, event.OrderId, event.ProductId, int(event.Quantity), int(event.Amount))
-	ctx, span := telemetry.StartProducerSpan(ctx, "Publish OrderCreated", OrderCreatedTopic, event.OrderId)
-	defer span.End()
 
 	payload, err := json.Marshal(event)
 	if err != nil {
-		telemetry.RecordSpanError(span, err)
 		return fmt.Errorf("failed to marshal order created event: %w", err)
 	}
 	if err := a.producer.Publish(ctx, OrderCreatedTopic, []byte(event.OrderId), payload); err != nil {
-		telemetry.RecordSpanError(span, err)
 		return fmt.Errorf("failed to publish order created event: %w", err)
 	}
 	return nil
@@ -173,26 +168,16 @@ func (a *Activities) PublishOrderFailedActivity(ctx context.Context, input Publi
 	ctx = telemetry.ExtractTraceParent(ctx, input.TraceParent)
 	ctx = telemetry.WithOrderContext(ctx, event.OrderId, "", 0, 0)
 	ctx = telemetry.WithCompensation(ctx, "publish_order_failed")
-	ctx, span := telemetry.StartProducerSpan(ctx, "Publish OrderCreationFailed", OrderFailedTopic, event.OrderId,
-		attribute.Bool("saga.compensation", true),
-		attribute.String("compensation.operation", "publish_order_failed"),
-		attribute.String("error.type", event.FailureReason),
-	)
-	defer span.End()
-	telemetry.AddEvent(ctx, "saga.compensation.started")
 
 	payload, err := json.Marshal(event)
 	if err != nil {
-		telemetry.RecordSpanError(span, err)
 		telemetry.RecordSagaCompensation(ctx, "publish_order_failed", false)
 		return fmt.Errorf("failed to marshal order failed event: %w", err)
 	}
 	if err := a.producer.Publish(ctx, OrderFailedTopic, []byte(event.OrderId), payload); err != nil {
-		telemetry.RecordSpanError(span, err)
 		telemetry.RecordSagaCompensation(ctx, "publish_order_failed", false)
 		return fmt.Errorf("failed to publish order failed event: %w", err)
 	}
-	telemetry.AddEvent(ctx, "saga.compensation.completed")
 	telemetry.RecordSagaCompensation(ctx, "publish_order_failed", true)
 	return nil
 }
