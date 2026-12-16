@@ -1,0 +1,38 @@
+{
+  "consumer": {
+    "name": "web-client"
+  },
+  "interactions": [
+    {
+      "description": "a GET request for the root path",
+      "providerState": "delivery service is running",
+      "request": {
+        "method": "GET",
+        "path": "/"
+      },
+      "response": {
+        "body": "Hello from delivery-service (using shared library)\n",
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "status": 200
+      }
+    }
+  ],
+  "metadata": {
+    "pact-go": {
+      "version": "2.9.1"
+    },
+    "pactRust": {
+      "ffi": "0.5.12",
+      "mockserver": "2.2.6",
+      "models": "1.3.16"
+    },
+    "pactSpecification": {
+      "version": "2.0.0"
+    }
+  },
+  "provider": {
+    "name": "delivery-service"
+  }
+}

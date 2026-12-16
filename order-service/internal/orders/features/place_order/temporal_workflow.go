@@ -1,0 +1,212 @@
+package place_order
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"order-service/internal/orders/models"
+	"order-service/pkg/grpc"
+	"order-service/pkg/kafka"
+	"shared/events"
+	"shared/proto/inventory"
+	"shared/proto/payment"
+
+	temporal "go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
+)
+
+const (
+	OrderCreatedTopic = "order.created"
+	OrderFailedTopic  = "order.failed"
+)
+
+type PlaceOrderWorkflowInput struct {
+	OrderId   string
+	ProductId string
+	Quantity  int
+	Amount    int
+}
+
+type PlaceOrderWorkflowResult struct {
+	OrderId       string
+	ReservationId string
+	TransactionId string
+	Status        string
+}
+
+type ReserveInventoryActivityInput struct {
+	OrderId   string
+	ProductId string
+	Quantity  int
+}
+
+type ReserveInventoryActivityResult struct {
+	InventoryId string
+}
+
+type ChargePaymentActivityInput struct {
+	OrderId string
+	Amount  int
+}
+
+type ChargePaymentActivityResult struct {
+	PaymentId string
+}
+
+type Activities struct {
+	producer    *kafka.Producer
+	grpcClients *grpc.Clients
+}
+
+func NewActivities(producer *kafka.Producer, grpcClients *grpc.Clients) *Activities {
+	return &Activities{producer: producer, grpcClients: grpcClients}
+}
+
+func (a *Activities) ReserveInventoryActivity(ctx context.Context, input ReserveInventoryActivityInput) (ReserveInventoryActivityResult, error) {
+	resp, err := a.grpcClients.Inventory.ReserveInventory(ctx, &inventory.ReserveInventoryRequest{
+		OrderId:   input.OrderId,
+		ProductId: input.ProductId,
+		Quantity:  int32(input.Quantity),
+	})
+	if err != nil {
+		return ReserveInventoryActivityResult{}, fmt.Errorf("failed to reserve inventory: %w", err)
+	}
+	return ReserveInventoryActivityResult{InventoryId: resp.InventoryId}, nil
+}
+
+func (a *Activities) ReleaseInventoryActivity(ctx context.Context, inventoryID string) error {
+	_, err := a.grpcClients.Inventory.ReleaseInventory(ctx, &inventory.ReleaseInventoryRequest{
+		InventoryId: inventoryID,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to release inventory: %w", err)
+	}
+	return nil
+}
+
+func (a *Activities) ChargePaymentActivity(ctx context.Context, input ChargePaymentActivityInput) (ChargePaymentActivityResult, error) {
+	resp, err := a.grpcClients.Payment.ChargePayment(ctx, &payment.ChargePaymentRequest{
+		OrderId: input.OrderId,
+		Amount:  int32(input.Amount),
+	})
+	if err != nil {
+		return ChargePaymentActivityResult{}, fmt.Errorf("failed to process payment: %w", err)
+	}
+	return ChargePaymentActivityResult{PaymentId: resp.PaymentId}, nil
+}
+
+func (a *Activities) RefundPaymentActivity(ctx context.Context, paymentID string) error {
+	_, err := a.grpcClients.Payment.RefundPayment(ctx, &payment.RefundPaymentRequest{
+		PaymentId: paymentID,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to refund payment: %w", err)
+	}
+	return nil
+}
+
+func (a *Activities) PublishOrderCreatedActivity(ctx context.Context, event events.OrderCreatedEvent) error {
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("failed to marshal order created event: %w", err)
+	}
+	if err := a.producer.Publish(ctx, OrderCreatedTopic, []byte(event.OrderId), payload); err != nil {
+		return fmt.Errorf("failed to publish order created event: %w", err)
+	}
+	return nil
+}
+
+func (a *Activities) PublishOrderFailedActivity(ctx context.Context, event events.OrderCreationFailedEvent) error {
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("failed to marshal order failed event: %w", err)
+	}
+	if err := a.producer.Publish(ctx, OrderFailedTopic, []byte(event.OrderId), payload); err != nil {
+		return fmt.Errorf("failed to publish order failed event: %w", err)
+	}
+	return nil
+}
+
+func PlaceOrderWorkflow(ctx workflow.Context, input PlaceOrderWorkflowInput) (result PlaceOrderWorkflowResult, retErr error) {
+	activityOptions := workflow.ActivityOptions{
+		StartToCloseTimeout: 10 * time.Second,
+		RetryPolicy: &temporal.RetryPolicy{
+			InitialInterval:    100 * time.Millisecond,
+			BackoffCoefficient: 2,
+			MaximumAttempts:    3,
+		},
+	}
+	ctx = workflow.WithActivityOptions(ctx, activityOptions)
+
+	var activities *Activities
+	result.OrderId = input.OrderId
+
+	var reservationID, paymentID string
+	var inventoryReserved, paymentCharged bool
+
+	defer func() {
+		if retErr == nil {
+			return
+		}
+
+		disconnectedCtx, cancel := workflow.NewDisconnectedContext(ctx)
+		defer cancel()
+		disconnectedCtx = workflow.WithActivityOptions(disconnectedCtx, activityOptions)
+
+		if paymentCharged {
+			_ = workflow.ExecuteActivity(disconnectedCtx, activities.RefundPaymentActivity, paymentID).Get(disconnectedCtx, nil)
+		}
+		if inventoryReserved {
+			_ = workflow.ExecuteActivity(disconnectedCtx, activities.ReleaseInventoryActivity, reservationID).Get(disconnectedCtx, nil)
+		}
+		_ = workflow.ExecuteActivity(disconnectedCtx, activities.PublishOrderFailedActivity, events.OrderCreationFailedEvent{
+			OrderId:       input.OrderId,
+			FailureReason: retErr.Error(),
+		}).Get(disconnectedCtx, nil)
+	}()
+
+	var reserveResult ReserveInventoryActivityResult
+	if err := workflow.ExecuteActivity(ctx, activities.ReserveInventoryActivity, ReserveInventoryActivityInput{
+		OrderId:   input.OrderId,
+		ProductId: input.ProductId,
+		Quantity:  input.Quantity,
+	}).Get(ctx, &reserveResult); err != nil {
+		retErr = fmt.Errorf("failed to reserve inventory: %w", err)
+		return result, retErr
+	}
+	inventoryReserved = true
+	reservationID = reserveResult.InventoryId
+	result.ReservationId = reservationID
+
+	var chargeResult ChargePaymentActivityResult
+	if err := workflow.ExecuteActivity(ctx, activities.ChargePaymentActivity, ChargePaymentActivityInput{
+		OrderId: input.OrderId,
+		Amount:  input.Amount,
+	}).Get(ctx, &chargeResult); err != nil {
+		retErr = fmt.Errorf("failed to process payment: %w", err)
+		return result, retErr
+	}
+	paymentCharged = true
+	paymentID = chargeResult.PaymentId
+	result.TransactionId = paymentID
+
+	result.Status = string(models.OrderStatusCreated)
+
+	createdEvent := events.OrderCreatedEvent{
+		OrderId:       input.OrderId,
+		ProductId:     input.ProductId,
+		Quantity:      int32(input.Quantity),
+		Amount:        int32(input.Amount),
+		Status:        result.Status,
+		ReservationId: result.ReservationId,
+		TransactionId: result.TransactionId,
+	}
+	if err := workflow.ExecuteActivity(ctx, activities.PublishOrderCreatedActivity, createdEvent).Get(ctx, nil); err != nil {
+		retErr = fmt.Errorf("failed to publish order created event: %w", err)
+		return result, retErr
+	}
+
+	return result, nil
+}

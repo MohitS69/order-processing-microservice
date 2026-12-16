@@ -5,8 +5,9 @@ import (
 	"order-service/pkg/config"
 	"shared/proto/inventory"
 	"shared/proto/payment"
+	"time"
 
-	"google.golang.org/grpc"
+	googleGrpc "google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
 
@@ -16,22 +17,38 @@ type Clients struct {
 }
 
 func NewClients(cfg *config.Config) (*Clients, error) {
-	paymentConn, err := grpc.NewClient(cfg.GRPC.PaymentService,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	paymentConn, err := googleGrpc.NewClient(cfg.GRPC.PaymentService,
+		googleGrpc.WithTransportCredentials(insecure.NewCredentials()),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to payment service: %w", err)
 	}
 
-	inventoryConn, err := grpc.NewClient(cfg.GRPC.InventoryService,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	inventoryConn, err := googleGrpc.NewClient(cfg.GRPC.InventoryService,
+		googleGrpc.WithTransportCredentials(insecure.NewCredentials()),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to inventory service: %w", err)
 	}
 
+	ConfigureHystrix(cfg.Resilience)
+
+	timeout := cfg.Resilience.Timeout
+	if timeout <= 0 {
+		timeout = 2 * time.Second
+	}
+	policy := newRetryPolicy(cfg.Resilience)
+
 	return &Clients{
-		Payment:   payment.NewPaymentServiceClient(paymentConn),
-		Inventory: inventory.NewInventoryServiceClient(inventoryConn),
+		Payment: &ResilientPaymentClient{
+			client:  payment.NewPaymentServiceClient(paymentConn),
+			timeout: timeout,
+			retry:   policy,
+		},
+		Inventory: &ResilientInventoryClient{
+			client:  inventory.NewInventoryServiceClient(inventoryConn),
+			timeout: timeout,
+			retry:   policy,
+		},
 	}, nil
 }

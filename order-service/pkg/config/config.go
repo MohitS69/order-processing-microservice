@@ -5,19 +5,78 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 	"github.com/spf13/viper"
 )
 
+const (
+	WorkflowEngineSaga     = "saga"
+	WorkflowEngineTemporal = "temporal"
+)
+
 type Config struct {
-	SerivceName string         `mapstructure:"service_name"`
-	Version     string         `mapstructure:"version"`
-	HTTPPort    int            `mapstructure:"http_port"`
-	ENV         string         `mapstructure:"env"`
-	DB          DatabaseConfig `mapstructure:"db"`
-	Kafka       KafkaConfig    `mapstructure:"kafka"`
-	GRPC        GRPCConfig     `mapstructure:"grpc"`
+	SerivceName string           `mapstructure:"service_name"`
+	Version     string           `mapstructure:"version"`
+	HTTPPort    int              `mapstructure:"http_port"`
+	ENV         string           `mapstructure:"env"`
+	DB          DatabaseConfig   `mapstructure:"db"`
+	Kafka       KafkaConfig      `mapstructure:"kafka"`
+	GRPC        GRPCConfig       `mapstructure:"grpc"`
+	OTel        OTelConfig       `mapstructure:"otel"`
+	Resilience  ResilienceConfig `mapstructure:"resilience"`
+	Workflow    WorkflowConfig   `mapstructure:"workflow"`
+	Temporal    TemporalConfig   `mapstructure:"temporal"`
+}
+
+type WorkflowConfig struct {
+	Engine string `mapstructure:"engine"`
+}
+
+type TemporalConfig struct {
+	Address   string `mapstructure:"address"`
+	Namespace string `mapstructure:"namespace"`
+	TaskQueue string `mapstructure:"task_queue"`
+}
+
+type ResilienceConfig struct {
+	Timeout                time.Duration `mapstructure:"timeout"`
+	MaxConcurrentRequests  int           `mapstructure:"max_concurrent_requests"`
+	RequestVolumeThreshold int           `mapstructure:"request_volume_threshold"`
+	SleepWindow            time.Duration `mapstructure:"sleep_window"`
+	ErrorPercentThreshold  int           `mapstructure:"error_percent_threshold"`
+	RetryMaxAttempts       int           `mapstructure:"retry_max_attempts"`
+	RetryInitialBackoff    time.Duration `mapstructure:"retry_initial_backoff"`
+	RetryMaxBackoff        time.Duration `mapstructure:"retry_max_backoff"`
+	RetryBackoffMultiplier float64       `mapstructure:"retry_backoff_multiplier"`
+	RetryJitterFraction    float64       `mapstructure:"retry_jitter_fraction"`
+}
+
+type OTelConfig struct {
+	Enabled                 bool          `mapstructure:"enabled"`
+	SDKDisabled             bool          `mapstructure:"sdk_disabled"`
+	ServiceName             string        `mapstructure:"service_name"`
+	ServiceVersion          string        `mapstructure:"service_version"`
+	Environment             string        `mapstructure:"environment"`
+	ResourceAttributes      string        `mapstructure:"resource_attributes"`
+	ExporterOTLPEndpoint    string        `mapstructure:"exporter_otlp_endpoint"`
+	ExporterOTLPProtocol    string        `mapstructure:"exporter_otlp_protocol"`
+	ExporterOTLPInsecure    bool          `mapstructure:"exporter_otlp_insecure"`
+	ExporterOTLPTimeout     time.Duration `mapstructure:"exporter_otlp_timeout"`
+	ExporterOTLPCompression string        `mapstructure:"exporter_otlp_compression"`
+	TracesExporter          string        `mapstructure:"traces_exporter"`
+	MetricsExporter         string        `mapstructure:"metrics_exporter"`
+	LogsExporter            string        `mapstructure:"logs_exporter"`
+	TracesSampler           string        `mapstructure:"traces_sampler"`
+	TracesSamplerArg        float64       `mapstructure:"traces_sampler_arg"`
+	Propagators             string        `mapstructure:"propagators"`
+	BSPMaxQueueSize         int           `mapstructure:"bsp_max_queue_size"`
+	BSPMaxExportBatchSize   int           `mapstructure:"bsp_max_export_batch_size"`
+	BSPExportTimeout        time.Duration `mapstructure:"bsp_export_timeout"`
+	BSPScheduleDelay        time.Duration `mapstructure:"bsp_schedule_delay"`
+	MetricExportInterval    time.Duration `mapstructure:"metric_export_interval"`
+	MetricExportTimeout     time.Duration `mapstructure:"metric_export_timeout"`
 }
 
 type DatabaseConfig struct {
@@ -82,6 +141,7 @@ type GRPCConfig struct {
 	PaymentService   string `mapstructure:"payment_service"`
 	InventoryService string `mapstructure:"inventory_service"`
 }
+
 func MustLoad() *Config {
 	var config Config
 

@@ -1,0 +1,181 @@
+{
+  "consumer": {
+    "name": "order-service"
+  },
+  "interactions": [
+    {
+      "description": "Charge payment for an order",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage ChargePaymentResponse {\n    string payment_id = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "84cc08472a70838af9daeaa4c4cc4a7f",
+          "service": ".payments.PaymentService/ChargePayment"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "payment processing is available"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CglvcmRlci0xMjMQ9AM=",
+          "contentType": "application/protobuf;message=.payments.ChargePaymentRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "matchingRules": {
+          "body": {
+            "$.amount": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.order_id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.payments.ChargePaymentRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CgdwYXktMTIz",
+            "contentType": "application/protobuf;message=.payments.ChargePaymentResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "matchingRules": {
+            "body": {
+              "$.payment_id": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              }
+            }
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.payments.ChargePaymentResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "Refund a payment",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage RefundPaymentResponse {\n    string payment_id = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "84cc08472a70838af9daeaa4c4cc4a7f",
+          "service": ".payments.PaymentService/RefundPayment"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "payment exists"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CgdwYXktMTIz",
+          "contentType": "application/protobuf;message=.payments.RefundPaymentRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "matchingRules": {
+          "body": {
+            "$.payment_id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.payments.RefundPaymentRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CgdwYXktMTIz",
+            "contentType": "application/protobuf;message=.payments.RefundPaymentResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "matchingRules": {
+            "body": {
+              "$.payment_id": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              }
+            }
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.payments.RefundPaymentResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-go": {
+      "version": "2.9.1"
+    },
+    "pactRust": {
+      "ffi": "0.5.12",
+      "mockserver": "0.5.12",
+      "models": "1.3.16"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    },
+    "plugins": [
+      {
+        "configuration": {
+          "84cc08472a70838af9daeaa4c4cc4a7f": {
+            "protoDescriptors": "CuIDCg1wYXltZW50LnByb3RvEghwYXltZW50cyJJChRDaGFyZ2VQYXltZW50UmVxdWVzdBIZCghvcmRlcl9pZBgBIAEoCVIHb3JkZXJJZBIWCgZhbW91bnQYAiABKAVSBmFtb3VudCI2ChVDaGFyZ2VQYXltZW50UmVzcG9uc2USHQoKcGF5bWVudF9pZBgBIAEoCVIJcGF5bWVudElkIjUKFFJlZnVuZFBheW1lbnRSZXF1ZXN0Eh0KCnBheW1lbnRfaWQYASABKAlSCXBheW1lbnRJZCI2ChVSZWZ1bmRQYXltZW50UmVzcG9uc2USHQoKcGF5bWVudF9pZBgBIAEoCVIJcGF5bWVudElkMrQBCg5QYXltZW50U2VydmljZRJQCg1DaGFyZ2VQYXltZW50Eh4ucGF5bWVudHMuQ2hhcmdlUGF5bWVudFJlcXVlc3QaHy5wYXltZW50cy5DaGFyZ2VQYXltZW50UmVzcG9uc2USUAoNUmVmdW5kUGF5bWVudBIeLnBheW1lbnRzLlJlZnVuZFBheW1lbnRSZXF1ZXN0Gh8ucGF5bWVudHMuUmVmdW5kUGF5bWVudFJlc3BvbnNlQhZaFHNoYXJlZC9wcm90by9wYXltZW50YgZwcm90bzM=",
+            "protoFile": "syntax = \"proto3\";\n\npackage payments;\n\noption go_package = \"shared/proto/payment\";\n\nmessage ChargePaymentRequest {\n    string order_id = 1;\n    int32 amount = 2;\n}\n\nmessage ChargePaymentResponse {\n    string payment_id = 1;\n}\n\nmessage RefundPaymentRequest {\n    string payment_id = 1;\n}\n\nmessage RefundPaymentResponse {\n    string payment_id = 1;\n}\n\nservice PaymentService {\n    rpc ChargePayment(ChargePaymentRequest) returns (ChargePaymentResponse);\n    rpc RefundPayment(RefundPaymentRequest) returns (RefundPaymentResponse);\n}"
+          }
+        },
+        "name": "protobuf",
+        "version": "0.5.4"
+      }
+    ]
+  },
+  "provider": {
+    "name": "payment-service"
+  }
+}

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"order-service/internal/orders"
+	"order-service/internal/orders/features/place_order"
+	"order-service/pkg/app"
 	"order-service/pkg/config"
 	"order-service/pkg/grpc"
 	"order-service/pkg/kafka"
@@ -24,7 +26,7 @@ func main() {
 			NewLogger,
 			NewValidator,
 			NewConfig,
-			NewGinEngine,
+			app.NewGinEngine,
 			NewHTTPServer,
 			NewKafkaProducer,
 			NewGRPCClients,
@@ -51,28 +53,6 @@ func NewValidator() *validator.Validate {
 // NewConfig loads application configuration
 func NewConfig() *config.Config {
 	return config.MustLoad()
-}
-
-// NewGinEngine creates and configures a Gin engine
-func NewGinEngine(logger *zap.Logger) *gin.Engine {
-	// Set Gin mode based on environment
-	gin.SetMode(gin.ReleaseMode) // or read from config
-
-	router := gin.New()
-
-	// Add global middleware
-	router.Use(gin.Recovery())
-	router.Use(LoggerMiddleware(logger))
-
-	// Health check endpoint
-	router.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"status": "healthy",
-			"time":   time.Now().Format(time.RFC3339),
-		})
-	})
-
-	return router
 }
 
 // NewHTTPServer creates an HTTP server with Gin engine
@@ -122,33 +102,12 @@ func NewGRPCClients(cfg *config.Config, logger *zap.Logger) (*grpc.Clients, erro
 	return clients, nil
 }
 
-// LoggerMiddleware is a Gin middleware for logging
-func LoggerMiddleware(logger *zap.Logger) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		start := time.Now()
-		path := c.Request.URL.Path
-		query := c.Request.URL.RawQuery
-
-		c.Next()
-
-		latency := time.Since(start)
-
-		logger.Info("HTTP Request",
-			zap.String("method", c.Request.Method),
-			zap.String("path", path),
-			zap.String("query", query),
-			zap.Int("status", c.Writer.Status()),
-			zap.Duration("latency", latency),
-			zap.String("ip", c.ClientIP()),
-		)
-	}
-}
-
 // RegisterHooks registers application lifecycle hooks
 func RegisterHooks(
 	lc fx.Lifecycle,
 	srv *http.Server,
 	producer *kafka.Producer,
+	temporalRuntime *place_order.TemporalRuntime,
 	logger *zap.Logger,
 	cfg *config.Config,
 ) {
@@ -156,7 +115,10 @@ func RegisterHooks(
 		OnStart: func(ctx context.Context) error {
 			logger.Info("Starting application")
 
-			// Start HTTP server in background
+			if err := temporalRuntime.Start(); err != nil {
+				return err
+			}
+
 			go func() {
 				logger.Info("Starting HTTP server", zap.String("address", srv.Addr))
 				if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -170,16 +132,17 @@ func RegisterHooks(
 		OnStop: func(ctx context.Context) error {
 			logger.Info("Shutting down application")
 
-			// Close Kafka producer
-			logger.Info("Closing Kafka producer")
-			producer.Close()
-
-			// Shutdown HTTP server gracefully
 			logger.Info("Shutting down HTTP server")
 			if err := srv.Shutdown(ctx); err != nil {
 				logger.Error("HTTP server shutdown failed", zap.Error(err))
 				return err
 			}
+
+			logger.Info("Stopping Temporal runtime")
+			temporalRuntime.Stop()
+
+			logger.Info("Closing Kafka producer")
+			producer.Close()
 
 			logger.Info("Application stopped successfully")
 			return nil

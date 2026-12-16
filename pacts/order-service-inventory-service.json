@@ -1,0 +1,189 @@
+{
+  "consumer": {
+    "name": "order-service"
+  },
+  "interactions": [
+    {
+      "description": "Release a reserved inventory item",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage ReleaseInventoryResponse {\n    string inventory_id = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "1ee2f95724c702f134790a1b0181a593",
+          "service": ".inventory.InventoryService/ReleaseInventory"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "inventory reservation exists"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CgdpbnYtMTIz",
+          "contentType": "application/protobuf;message=.inventory.ReleaseInventoryRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "matchingRules": {
+          "body": {
+            "$.inventory_id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.inventory.ReleaseInventoryRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CgdpbnYtMTIz",
+            "contentType": "application/protobuf;message=.inventory.ReleaseInventoryResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "matchingRules": {
+            "body": {
+              "$.inventory_id": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              }
+            }
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.inventory.ReleaseInventoryResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "Reserve inventory for an order",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage ReserveInventoryResponse {\n    string inventory_id = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "1ee2f95724c702f134790a1b0181a593",
+          "service": ".inventory.InventoryService/ReserveInventory"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "inventory is available for the product"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CglvcmRlci0xMjMSC3Byb2R1Y3QtMTIzGAI=",
+          "contentType": "application/protobuf;message=.inventory.ReserveInventoryRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "matchingRules": {
+          "body": {
+            "$.order_id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.product_id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            }
+          }
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.inventory.ReserveInventoryRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CgdpbnYtMTIz",
+            "contentType": "application/protobuf;message=.inventory.ReserveInventoryResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "matchingRules": {
+            "body": {
+              "$.inventory_id": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              }
+            }
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.inventory.ReserveInventoryResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-go": {
+      "version": "2.9.1"
+    },
+    "pactRust": {
+      "ffi": "0.5.12",
+      "mockserver": "0.5.12",
+      "models": "1.3.16"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    },
+    "plugins": [
+      {
+        "configuration": {
+          "1ee2f95724c702f134790a1b0181a593": {
+            "protoDescriptors": "CroECg9pbnZlbnRvcnkucHJvdG8SCWludmVudG9yeSJvChdSZXNlcnZlSW52ZW50b3J5UmVxdWVzdBIZCghvcmRlcl9pZBgBIAEoCVIHb3JkZXJJZBIdCgpwcm9kdWN0X2lkGAIgASgJUglwcm9kdWN0SWQSGgoIcXVhbnRpdHkYAyABKAVSCHF1YW50aXR5Ij0KGFJlc2VydmVJbnZlbnRvcnlSZXNwb25zZRIhCgxpbnZlbnRvcnlfaWQYASABKAlSC2ludmVudG9yeUlkIjwKF1JlbGVhc2VJbnZlbnRvcnlSZXF1ZXN0EiEKDGludmVudG9yeV9pZBgBIAEoCVILaW52ZW50b3J5SWQiPQoYUmVsZWFzZUludmVudG9yeVJlc3BvbnNlEiEKDGludmVudG9yeV9pZBgBIAEoCVILaW52ZW50b3J5SWQyzAEKEEludmVudG9yeVNlcnZpY2USWwoQUmVzZXJ2ZUludmVudG9yeRIiLmludmVudG9yeS5SZXNlcnZlSW52ZW50b3J5UmVxdWVzdBojLmludmVudG9yeS5SZXNlcnZlSW52ZW50b3J5UmVzcG9uc2USWwoQUmVsZWFzZUludmVudG9yeRIiLmludmVudG9yeS5SZWxlYXNlSW52ZW50b3J5UmVxdWVzdBojLmludmVudG9yeS5SZWxlYXNlSW52ZW50b3J5UmVzcG9uc2VCGFoWc2hhcmVkL3Byb3RvL2ludmVudG9yeWIGcHJvdG8z",
+            "protoFile": "syntax = \"proto3\";\n\npackage inventory;\n\noption go_package = \"shared/proto/inventory\";\n\nmessage ReserveInventoryRequest {\n    string order_id = 1;\n    string product_id = 2;\n    int32 quantity = 3;\n}\n\nmessage ReserveInventoryResponse {\n    string inventory_id = 1;\n}\n\nmessage ReleaseInventoryRequest {\n    string inventory_id = 1;\n}\n\nmessage ReleaseInventoryResponse {\n    string inventory_id = 1;\n}   \n\nservice InventoryService {\n    rpc ReserveInventory(ReserveInventoryRequest) returns (ReserveInventoryResponse);\n    rpc ReleaseInventory(ReleaseInventoryRequest) returns (ReleaseInventoryResponse);\n}"
+          }
+        },
+        "name": "protobuf",
+        "version": "0.5.4"
+      }
+    ]
+  },
+  "provider": {
+    "name": "inventory-service"
+  }
+}

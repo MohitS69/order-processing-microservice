@@ -18,5 +18,14 @@ func TestConfig() *Config {
 			AccessTokenExpiry:  time.Minute,
 			RefreshTokenExpiry: time.Hour,
 		},
+		OTel: OTelConfig{
+			Enabled:              true,
+			ServiceName:          "auth-service",
+			ServiceVersion:       "test",
+			Environment:          "test",
+			ExporterOTLPEndpoint: "http://localhost:14318",
+			ExporterOTLPProtocol: "http/protobuf",
+			ExporterOTLPInsecure: true,
+		},
 	}
 }

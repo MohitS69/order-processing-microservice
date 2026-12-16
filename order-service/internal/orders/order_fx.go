@@ -67,8 +67,9 @@ var Module = fx.Module(
 		),
 	),
 
-	// Saga Orchestrator
+	// Saga / Temporal Orchestrator
 	fx.Provide(
-		place_order.NewPlaceOrderOrchestrator, // ← Creates saga and orchestrator with all dependencies
+		place_order.NewTemporalRuntime,
+		place_order.NewOrchestrator,
 	),
 )

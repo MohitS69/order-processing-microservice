@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"inventory-service/config"
 	"inventory-service/handler"
 	"log"
 	"net"
@@ -10,9 +12,10 @@ import (
 )
 
 func main() {
-	log.Println("Starting Inventory Service...")
+	cfg := config.MustLoad()
+	log.Printf("Starting %s...", cfg.ServiceName)
 
-	lis, err := net.Listen("tcp", ":6001")
+	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.GRPCPort))
 	if err != nil {
 		log.Fatalf("failed to listen: %v", err)
 	}
@@ -20,10 +23,10 @@ func main() {
 	// Create gRPC server
 	grpcServer := grpc.NewServer()
 
-	inventoryHandler := handler.NewInventoryGrpcHandler()
+	inventoryHandler := handler.NewInventoryGrpcHandler(cfg.Jitter)
 	inventory.RegisterInventoryServiceServer(grpcServer, inventoryHandler)
 
-	log.Printf("Inventory gRPC server listening on :50052")
+	log.Printf("Inventory gRPC server listening on :%d", cfg.GRPCPort)
 	if err := grpcServer.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)
 	}

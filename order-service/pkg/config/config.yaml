@@ -16,3 +16,44 @@ kafka:
 grpc:
     payment_service: "localhost:6000"
     inventory_service: "localhost:6001"
+otel:
+    enabled: true
+    sdk_disabled: false
+    service_name: "order-service"
+    service_version: "1.0.0"
+    environment: "development"
+    resource_attributes: "deployment.environment=development,service.version=1.0.0"
+    exporter_otlp_endpoint: "http://localhost:14318"
+    exporter_otlp_protocol: "http/protobuf"
+    exporter_otlp_insecure: true
+    exporter_otlp_timeout: "10s"
+    exporter_otlp_compression: "gzip"
+    traces_exporter: "otlp"
+    metrics_exporter: "otlp"
+    logs_exporter: "otlp"
+    traces_sampler: "parentbased_always_on"
+    traces_sampler_arg: 1.0
+    propagators: "tracecontext,baggage"
+    bsp_max_queue_size: 2048
+    bsp_max_export_batch_size: 512
+    bsp_export_timeout: "30s"
+    bsp_schedule_delay: "5s"
+    metric_export_interval: "60s"
+    metric_export_timeout: "30s"
+resilience:
+    timeout: "2s"
+    max_concurrent_requests: 100
+    request_volume_threshold: 20
+    sleep_window: "5s"
+    error_percent_threshold: 50
+    retry_max_attempts: 3
+    retry_initial_backoff: "100ms"
+    retry_max_backoff: "1s"
+    retry_backoff_multiplier: 2.0
+    retry_jitter_fraction: 0.2
+workflow:
+    engine: "saga"
+temporal:
+    address: "localhost:7233"
+    namespace: "default"
+    task_queue: "order-service"

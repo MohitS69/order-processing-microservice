@@ -1,5 +1,7 @@
 package config
 
+import "time"
+
 func TestConfig() *Config {
 	return &Config{
 		SerivceName: "test-service",
@@ -13,6 +15,35 @@ func TestConfig() *Config {
 			PGMaxIdleConnections:    "10",
 			PGMaxConnectionLifetime: "10",
 			PGDatabase:              "test-db",
+		},
+		OTel: OTelConfig{
+			Enabled:              true,
+			ServiceName:          "order-service",
+			ServiceVersion:       "test",
+			Environment:          "test",
+			ExporterOTLPEndpoint: "http://localhost:14318",
+			ExporterOTLPProtocol: "http/protobuf",
+			ExporterOTLPInsecure: true,
+		},
+		Resilience: ResilienceConfig{
+			Timeout:                2 * time.Second,
+			MaxConcurrentRequests:  100,
+			RequestVolumeThreshold: 20,
+			SleepWindow:            5 * time.Second,
+			ErrorPercentThreshold:  50,
+			RetryMaxAttempts:       3,
+			RetryInitialBackoff:    100 * time.Millisecond,
+			RetryMaxBackoff:        time.Second,
+			RetryBackoffMultiplier: 2.0,
+			RetryJitterFraction:    0.2,
+		},
+		Workflow: WorkflowConfig{
+			Engine: WorkflowEngineSaga,
+		},
+		Temporal: TemporalConfig{
+			Address:   "localhost:7233",
+			Namespace: "default",
+			TaskQueue: "order-service",
 		},
 	}
 }

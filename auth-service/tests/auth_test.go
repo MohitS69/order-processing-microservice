@@ -9,22 +9,21 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"testing"
 	"time"
 
 	"auth-service/config"
-	"auth-service/internal/app/services"
-	"auth-service/internal/infra/hasher"
-	mongorepo "auth-service/internal/infra/repos/mongo"
-	"auth-service/internal/presentation"
+	"auth-service/internal/app"
+	"auth-service/internal/infra/di"
 
+	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	mongodriver "go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.uber.org/zap"
 )
 
 const testDatabase = "auth_service_test"
@@ -140,22 +139,74 @@ func TestAuthHTTPEndpoints(t *testing.T) {
 		})
 		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, string(body))
 	})
+
+	t.Run("me returns the authenticated user", func(t *testing.T) {
+		payload := userPayload{
+			Username: "eve",
+			Email:    "eve@example.com",
+			Password: "secret123",
+		}
+		resp, body := env.postJSON(t, "/register", payload)
+		require.Equal(t, http.StatusCreated, resp.StatusCode, string(body))
+
+		resp, body = env.get(t, "/me", &http.Cookie{Name: "access_token", Value: cookieValue(resp, "access_token")})
+		require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+
+		var got authResponse
+		require.NoError(t, json.Unmarshal(body, &got))
+		require.Equal(t, payload.Email, got.User.Email)
+	})
+
+	t.Run("me rejects missing and invalid tokens", func(t *testing.T) {
+		resp, body := env.get(t, "/me")
+		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, string(body))
+
+		resp, body = env.get(t, "/me", &http.Cookie{Name: "access_token", Value: "bad-token"})
+		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, string(body))
+	})
+
+	t.Run("refresh rotates tokens", func(t *testing.T) {
+		payload := userPayload{
+			Username: "frank",
+			Email:    "frank@example.com",
+			Password: "secret123",
+		}
+		resp, body := env.postJSON(t, "/register", payload)
+		require.Equal(t, http.StatusCreated, resp.StatusCode, string(body))
+		oldRefresh := cookieValue(resp, "refresh_token")
+
+		resp, body = env.get(t, "/refresh", &http.Cookie{Name: "refresh_token", Value: oldRefresh})
+		require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+		newAccess := cookieValue(resp, "access_token")
+		require.NotEmpty(t, newAccess)
+		newRefresh := cookieValue(resp, "refresh_token")
+		require.NotEmpty(t, newRefresh)
+
+		resp, body = env.get(t, "/me", &http.Cookie{Name: "access_token", Value: newAccess})
+		require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+	})
+
+	t.Run("refresh rejects missing and invalid tokens", func(t *testing.T) {
+		resp, body := env.get(t, "/refresh")
+		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, string(body))
+
+		resp, body = env.get(t, "/refresh", &http.Cookie{Name: "refresh_token", Value: "unknown"})
+		require.Equal(t, http.StatusUnauthorized, resp.StatusCode, string(body))
+	})
 }
 
 func newAuthTestEnv(t *testing.T) *authTestEnv {
 	t.Helper()
 
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker is not installed; skipping e2e test")
+	}
+	if err := exec.Command("docker", "info").Run(); err != nil {
+		t.Skipf("docker daemon is not available; skipping e2e test: %v", err)
+	}
+
 	ctx := context.Background()
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "mongo:7.0",
-			ExposedPorts: []string{"27017/tcp"},
-			Cmd:          []string{"mongod", "--replSet", "rs0", "--bind_ip_all"},
-			WaitingFor:   wait.ForListeningPort("27017/tcp").WithStartupTimeout(2 * time.Minute),
-		},
-		Started: true,
-	})
-	require.NoError(t, err)
+	container := startMongoContainer(t, ctx)
 	t.Cleanup(func() {
 		require.NoError(t, container.Terminate(context.Background()))
 	})
@@ -169,8 +220,15 @@ func newAuthTestEnv(t *testing.T) *authTestEnv {
 	initReplicaSet(t, ctx, uri)
 
 	dbURI := fmt.Sprintf("%s/?replicaSet=rs0&directConnection=true", uri)
-	client, err := mongodriver.Connect(options.Client().ApplyURI(dbURI))
-	require.NoError(t, err)
+
+	cfg := config.TestConfig()
+	cfg.DB.MongoURI = dbURI
+	cfg.DB.MongoDatabase = testDatabase
+
+	injector := di.SetupDI()
+	do.OverrideValue[*config.Config](injector, cfg)
+
+	client := do.MustInvoke[*mongodriver.Client](injector)
 	t.Cleanup(func() {
 		require.NoError(t, client.Disconnect(context.Background()))
 	})
@@ -178,26 +236,39 @@ func newAuthTestEnv(t *testing.T) *authTestEnv {
 	db := client.Database(testDatabase)
 	require.NoError(t, db.Drop(ctx))
 
-	cfg := config.TestConfig()
-	cfg.DB.MongoURI = dbURI
-	cfg.DB.MongoDatabase = testDatabase
-
-	uow := mongorepo.NewMongoUnitOfWork(client, testDatabase)
-	userRepo := mongorepo.NewMongoUserRepo(db, nil)
-	tokenRepo := mongorepo.NewMongoTokenRepo(db, nil)
-	tokenService := services.NewTokenService(cfg.SerivceName)
-	authService := services.NewAuthService(uow, &hasher.Hasher{}, userRepo, tokenRepo, tokenService, cfg, zap.NewNop())
-
-	handler := presentation.NewHTTPHandler(authService)
-	mux := http.NewServeMux()
-	handler.RegisterRoutes(mux)
-	server := httptest.NewServer(mux)
-	t.Cleanup(server.Close)
+	application := app.Setup(injector)
+	server := httptest.NewServer(application.Router)
+	t.Cleanup(func() {
+		server.Close()
+		application.Injector.Shutdown()
+	})
 
 	return &authTestEnv{
 		server:     server,
 		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}
+}
+
+func startMongoContainer(t *testing.T, ctx context.Context) testcontainers.Container {
+	t.Helper()
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Skipf("docker provider is unavailable; skipping e2e test: %v", r)
+		}
+	}()
+
+	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "mongo:7.0",
+			ExposedPorts: []string{"27017/tcp"},
+			Cmd:          []string{"mongod", "--replSet", "rs0", "--bind_ip_all"},
+			WaitingFor:   wait.ForListeningPort("27017/tcp").WithStartupTimeout(2 * time.Minute),
+		},
+		Started: true,
+	})
+	require.NoError(t, err)
+	return container
 }
 
 func initReplicaSet(t *testing.T, ctx context.Context, uri string) {
@@ -257,4 +328,22 @@ func cookieValue(resp *http.Response, name string) string {
 		}
 	}
 	return ""
+}
+
+func (e *authTestEnv) get(t *testing.T, path string, cookies ...*http.Cookie) (*http.Response, []byte) {
+	t.Helper()
+
+	req, err := http.NewRequest(http.MethodGet, e.server.URL+path, nil)
+	require.NoError(t, err)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+
+	resp, err := e.httpClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp, data
 }

@@ -1,6 +1,7 @@
 package getorder
 
 import (
+	"errors"
 	"net/http"
 	"order-service/internal/orders/contracts/params"
 	"order-service/internal/orders/features/get_order/dtos"
@@ -37,6 +38,11 @@ func (e *GetOrderEndpoint) handler() gin.HandlerFunc {
 		q := query.NewGetOrderQuery(id)
 		result, err := mediatr.Send[*query.GetOrderQuery, *dtos.GetOrderResponse](c.Request.Context(), q)
 		if err != nil {
+			var httpErr *httperrors.HttpError
+			if errors.As(err, &httpErr) {
+				c.JSON(httpErr.Code, httpErr)
+				return
+			}
 			e := httperrors.NewHttpError(err.Error(), http.StatusInternalServerError)
 			c.JSON(e.Code, e)
 			return

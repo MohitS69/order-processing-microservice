@@ -21,6 +21,7 @@ func NewProducer(brokers []string) (*Producer, error) {
 		kgo.ProduceRequestTimeout(10*time.Second),
 		// Retry configuration
 		kgo.RequestRetries(3),
+		kgo.AllowAutoTopicCreation(),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create kafka client: %w", err)
