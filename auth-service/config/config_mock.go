@@ -1,6 +1,24 @@
 package config
 
-import "time"
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"sync"
+	"time"
+)
+
+var testPrivateKeyPEM = sync.OnceValue(func() []byte {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{
+		Type:  "RSA PRIVATE KEY",
+		Bytes: x509.MarshalPKCS1PrivateKey(key),
+	})
+})
 
 func TestConfig() *Config {
 	return &Config{
@@ -13,8 +31,8 @@ func TestConfig() *Config {
 			MongoDatabase: "test-db",
 		},
 		TOKEN: Token{
-			AccessTokenSecret:  []byte("access-secret-123"), // 17 chars
-			RefreshTokenSecret: "refresh-secret-1234",       // 19 chars
+			AccessTokenSecret:  testPrivateKeyPEM(),
+			RefreshTokenSecret: "refresh-secret-1234",
 			AccessTokenExpiry:  time.Minute,
 			RefreshTokenExpiry: time.Hour,
 		},

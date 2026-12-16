@@ -7,11 +7,11 @@ import (
 	"auth-service/internal/infra/hasher"
 	"auth-service/internal/infra/repos/mongo"
 	"auth-service/internal/presentation"
+	"log/slog"
 
 	"github.com/samber/do/v2"
 	mongo_driver "go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.uber.org/zap"
 )
 
 func SetupDI() *do.RootScope {
@@ -20,7 +20,7 @@ func SetupDI() *do.RootScope {
 	do.Provide(injector, func(i do.Injector) (*config.Config, error) {
 		return config.MustLoad(), nil
 	})
-	do.Provide(injector, func(i do.Injector) (*zap.Logger, error) {
+	do.Provide(injector, func(i do.Injector) (*slog.Logger, error) {
 		return config.MustSetupLogger(i), nil
 	})
 	// MongoDB Client
@@ -59,9 +59,12 @@ func SetupDI() *do.RootScope {
 	})
 
 	// Token Service
+	do.Provide(injector, func(i do.Injector) (*services.JwtTokenService, error) {
+		cfg := do.MustInvoke[*config.Config](i)
+		return services.NewTokenService(cfg.SerivceName, cfg.TOKEN.AccessTokenSecret)
+	})
 	do.Provide(injector, func(i do.Injector) (abs.TokenService, error) {
-		config := do.MustInvoke[*config.Config](i)
-		return services.NewTokenService(config.SerivceName), nil
+		return do.MustInvoke[*services.JwtTokenService](i), nil
 	})
 
 	// Auth Service
@@ -72,14 +75,15 @@ func SetupDI() *do.RootScope {
 		config := do.MustInvoke[*config.Config](i)
 		userRepo := do.MustInvoke[abs.UserRepository](i)
 		tokenRepo := do.MustInvoke[abs.TokenRepository](i)
-		logger := do.MustInvoke[*zap.Logger](i)
+		logger := do.MustInvoke[*slog.Logger](i)
 		return services.NewAuthService(uow, hasher, userRepo, tokenRepo, tokenService, config, logger), nil
 	})
 
 	// HTTP Handler
 	do.Provide(injector, func(i do.Injector) (*presentation.HTTPHandler, error) {
 		authService := do.MustInvoke[*services.AuthService](i)
-		return presentation.NewHTTPHandler(authService), nil
+		tokenService := do.MustInvoke[*services.JwtTokenService](i)
+		return presentation.NewHTTPHandler(authService, tokenService), nil
 	})
 
 	return injector

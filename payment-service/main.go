@@ -1,9 +1,16 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
+	"os"
+	"os/signal"
+	"shared/telemetry"
+	"syscall"
+
 	"payment-service/config"
 	"payment-service/handler"
 	"shared/proto/payment"
@@ -12,22 +19,62 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		slog.Error("service exited with error", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	cfg := config.MustLoad()
-	log.Printf("Starting %s...", cfg.ServiceName)
+
+	tel, err := telemetry.Setup(context.Background(), telemetry.Config{
+		ServiceName:    cfg.ServiceName,
+		ServiceVersion: cfg.Version,
+		Environment:    cfg.ENV,
+		OTLPEndpoint:   cfg.OTel.ExporterOTLPEndpoint,
+		OTLPInsecure:   cfg.OTel.ExporterOTLPInsecure,
+		Stdout:         cfg.ENV == "development",
+	})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := tel.Shutdown(context.Background()); err != nil {
+			slog.Error("failed to shutdown telemetry", "error", err)
+		}
+	}()
+
+	logger := tel.Logger
+	logger.Info("Starting service", "service", cfg.ServiceName)
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.GRPCPort))
 	if err != nil {
-		log.Fatalf("failed to listen: %v", err)
+		return err
 	}
 
-	// Create gRPC server
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(handler.UnaryServerInterceptor()))
+	payment.RegisterPaymentServiceServer(grpcServer, handler.NewPaymentGrpcHandler(cfg.Jitter))
 
-	paymentHandler := handler.NewPaymentGrpcHandler(cfg.Jitter)
-	payment.RegisterPaymentServiceServer(grpcServer, paymentHandler)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
 
-	log.Printf("Payment gRPC server listening on :%d", cfg.GRPCPort)
-	if err := grpcServer.Serve(lis); err != nil {
-		log.Fatalf("failed to serve: %v", err)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- grpcServer.Serve(lis)
+	}()
+
+	logger.Info("Payment gRPC server listening", "port", cfg.GRPCPort)
+	select {
+	case err := <-errCh:
+		if errors.Is(err, grpc.ErrServerStopped) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		logger.Info("Shutting down server")
+		grpcServer.GracefulStop()
+		logger.Info("Shutdown complete")
+		return nil
 	}
 }

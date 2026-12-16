@@ -9,9 +9,11 @@ import (
 	"order-service/pkg/config"
 	"shared/proto/inventory"
 	"shared/proto/payment"
+	"shared/telemetry"
 	"time"
 
 	"github.com/afex/hystrix-go/hystrix"
+	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/grpc"
 )
 
@@ -148,6 +150,7 @@ func executeResilient[T any](
 			func(ctx context.Context) error {
 				callCtx, cancel := callContext(ctx, timeout)
 				defer cancel()
+				callCtx = telemetry.InjectGRPCContext(callCtx)
 				var callErr error
 				result, callErr = call(callCtx)
 				return callErr
@@ -178,11 +181,32 @@ func (c *ResilientInventoryClient) ReserveInventory(
 	in *inventory.ReserveInventoryRequest,
 	opts ...grpc.CallOption,
 ) (*inventory.ReserveInventoryResponse, error) {
-	return executeResilient(ctx, CommandInventoryReserve, "inventory reserve failed", c.retry, c.timeout,
+	order := telemetry.OrderFromContext(ctx)
+	orderID := in.OrderId
+	if orderID == "" {
+		orderID = order.OrderID
+	}
+
+	ctx, span := telemetry.StartClientSpan(ctx, "Reserve Inventory",
+		attribute.String("rpc.system", "grpc"),
+		attribute.String("rpc.method", "ReserveInventory"),
+		attribute.String("order.id", orderID),
+		attribute.String("product.id", in.ProductId),
+		attribute.Int("order.quantity", int(in.Quantity)),
+	)
+	defer span.End()
+
+	resp, err := executeResilient(ctx, CommandInventoryReserve, "inventory reserve failed", c.retry, c.timeout,
 		func(callCtx context.Context) (*inventory.ReserveInventoryResponse, error) {
 			return c.client.ReserveInventory(callCtx, in, opts...)
 		},
 	)
+	if err != nil {
+		telemetry.RecordSpanError(span, err)
+		return nil, err
+	}
+	span.AddEvent("inventory.reserved")
+	return resp, nil
 }
 
 func (c *ResilientInventoryClient) ReleaseInventory(
@@ -190,11 +214,51 @@ func (c *ResilientInventoryClient) ReleaseInventory(
 	in *inventory.ReleaseInventoryRequest,
 	opts ...grpc.CallOption,
 ) (*inventory.ReleaseInventoryResponse, error) {
-	return executeResilient(ctx, CommandInventoryRelease, "inventory release failed", c.retry, c.timeout,
+	order := telemetry.OrderFromContext(ctx)
+	attrs := []attribute.KeyValue{
+		attribute.String("rpc.system", "grpc"),
+		attribute.String("rpc.method", "ReleaseInventory"),
+	}
+	if order.OrderID != "" {
+		attrs = append(attrs, attribute.String("order.id", order.OrderID))
+	}
+	if order.ProductID != "" {
+		attrs = append(attrs, attribute.String("product.id", order.ProductID))
+	}
+	if order.Quantity > 0 {
+		attrs = append(attrs, attribute.Int("order.quantity", order.Quantity))
+	}
+
+	ctx, span := telemetry.StartClientSpan(ctx, "Release Inventory", attrs...)
+	defer span.End()
+
+	compensation, isCompensation := telemetry.CompensationFromContext(ctx)
+	if isCompensation {
+		span.SetAttributes(
+			attribute.Bool("saga.compensation", true),
+			attribute.String("compensation.operation", compensation),
+		)
+		span.AddEvent("saga.compensation.started")
+	}
+
+	resp, err := executeResilient(ctx, CommandInventoryRelease, "inventory release failed", c.retry, c.timeout,
 		func(callCtx context.Context) (*inventory.ReleaseInventoryResponse, error) {
 			return c.client.ReleaseInventory(callCtx, in, opts...)
 		},
 	)
+	if err != nil {
+		telemetry.RecordSpanError(span, err)
+		if isCompensation {
+			telemetry.RecordSagaCompensation(ctx, compensation, false)
+		}
+		return nil, err
+	}
+	span.AddEvent("inventory.released")
+	if isCompensation {
+		span.AddEvent("saga.compensation.completed")
+		telemetry.RecordSagaCompensation(ctx, compensation, true)
+	}
+	return resp, nil
 }
 
 type ResilientPaymentClient struct {
@@ -208,11 +272,31 @@ func (c *ResilientPaymentClient) ChargePayment(
 	in *payment.ChargePaymentRequest,
 	opts ...grpc.CallOption,
 ) (*payment.ChargePaymentResponse, error) {
-	return executeResilient(ctx, CommandPaymentCharge, "payment charge failed", c.retry, c.timeout,
+	order := telemetry.OrderFromContext(ctx)
+	orderID := in.OrderId
+	if orderID == "" {
+		orderID = order.OrderID
+	}
+
+	ctx, span := telemetry.StartClientSpan(ctx, "Charge Payment",
+		attribute.String("rpc.system", "grpc"),
+		attribute.String("rpc.method", "ChargePayment"),
+		attribute.String("order.id", orderID),
+		attribute.Int("payment.amount", int(in.Amount)),
+	)
+	defer span.End()
+
+	resp, err := executeResilient(ctx, CommandPaymentCharge, "payment charge failed", c.retry, c.timeout,
 		func(callCtx context.Context) (*payment.ChargePaymentResponse, error) {
 			return c.client.ChargePayment(callCtx, in, opts...)
 		},
 	)
+	if err != nil {
+		telemetry.RecordSpanError(span, err)
+		return nil, err
+	}
+	span.AddEvent("payment.charged")
+	return resp, nil
 }
 
 func (c *ResilientPaymentClient) RefundPayment(
@@ -220,9 +304,46 @@ func (c *ResilientPaymentClient) RefundPayment(
 	in *payment.RefundPaymentRequest,
 	opts ...grpc.CallOption,
 ) (*payment.RefundPaymentResponse, error) {
-	return executeResilient(ctx, CommandPaymentRefund, "payment refund failed", c.retry, c.timeout,
+	order := telemetry.OrderFromContext(ctx)
+	attrs := []attribute.KeyValue{
+		attribute.String("rpc.system", "grpc"),
+		attribute.String("rpc.method", "RefundPayment"),
+	}
+	if order.OrderID != "" {
+		attrs = append(attrs, attribute.String("order.id", order.OrderID))
+	}
+	if order.Amount > 0 {
+		attrs = append(attrs, attribute.Int("payment.amount", order.Amount))
+	}
+
+	ctx, span := telemetry.StartClientSpan(ctx, "Refund Payment", attrs...)
+	defer span.End()
+
+	compensation, isCompensation := telemetry.CompensationFromContext(ctx)
+	if isCompensation {
+		span.SetAttributes(
+			attribute.Bool("saga.compensation", true),
+			attribute.String("compensation.operation", compensation),
+		)
+		span.AddEvent("saga.compensation.started")
+	}
+
+	resp, err := executeResilient(ctx, CommandPaymentRefund, "payment refund failed", c.retry, c.timeout,
 		func(callCtx context.Context) (*payment.RefundPaymentResponse, error) {
 			return c.client.RefundPayment(callCtx, in, opts...)
 		},
 	)
+	if err != nil {
+		telemetry.RecordSpanError(span, err)
+		if isCompensation {
+			telemetry.RecordSagaCompensation(ctx, compensation, false)
+		}
+		return nil, err
+	}
+	span.AddEvent("payment.refunded")
+	if isCompensation {
+		span.AddEvent("saga.compensation.completed")
+		telemetry.RecordSagaCompensation(ctx, compensation, true)
+	}
+	return resp, nil
 }

@@ -10,6 +10,7 @@ import (
 	"order-service/internal/orders/features/place_order"
 	place_order_cmd "order-service/internal/orders/features/place_order/command"
 	"order-service/internal/orders/repos"
+	authpkg "order-service/pkg/auth"
 	"order-service/pkg/core/web"
 
 	"github.com/gin-gonic/gin"
@@ -52,8 +53,8 @@ var Module = fx.Module(
 	),
 
 	// Router group
-	fx.Provide(func(router *gin.Engine) *gin.RouterGroup {
-		return router.Group("/")
+	fx.Provide(func(router *gin.Engine, verifier *authpkg.Verifier) *gin.RouterGroup {
+		return router.Group("/", verifier.GinMiddleware())
 	}),
 
 	// Invoke mediator configuration

@@ -10,15 +10,17 @@ import (
 	"auth-service/config"
 	"auth-service/internal/infra/di"
 	"auth-service/internal/presentation"
+	"shared/telemetry"
 
 	"github.com/samber/do/v2"
 )
 
 type App struct {
-	Injector *do.RootScope
-	Router   *http.ServeMux
-	Server   *http.Server
-	Config   *config.Config
+	Injector  *do.RootScope
+	Router    *http.ServeMux
+	Server    *http.Server
+	Config    *config.Config
+	Telemetry *telemetry.Telemetry
 }
 
 func New() *App {
@@ -27,6 +29,19 @@ func New() *App {
 
 func Setup(injector *do.RootScope) *App {
 	cfg := do.MustInvoke[*config.Config](injector)
+
+	tel, err := telemetry.Setup(context.Background(), telemetry.Config{
+		ServiceName:    cfg.SerivceName,
+		ServiceVersion: cfg.Version,
+		Environment:    cfg.ENV,
+		OTLPEndpoint:   cfg.OTel.ExporterOTLPEndpoint,
+		OTLPInsecure:   cfg.OTel.ExporterOTLPInsecure,
+		Stdout:         cfg.ENV == "development",
+	})
+	if err != nil {
+		panic(fmt.Sprintf("failed to setup telemetry: %v", err))
+	}
+
 	handler := do.MustInvoke[*presentation.HTTPHandler](injector)
 
 	mux := http.NewServeMux()
@@ -38,17 +53,20 @@ func Setup(injector *do.RootScope) *App {
 	}
 
 	return &App{
-		Injector: injector,
-		Router:   mux,
-		Server:   server,
-		Config:   cfg,
+		Injector:  injector,
+		Router:    mux,
+		Server:    server,
+		Config:    cfg,
+		Telemetry: tel,
 	}
 }
 
 func (a *App) Run(ctx context.Context) error {
+	logger := a.Telemetry.Logger
+
 	errCh := make(chan error, 1)
 	go func() {
-		fmt.Printf("server is running on port %d\n", a.Config.HTTPPort)
+		logger.Info("server is running", "port", a.Config.HTTPPort)
 		if err := a.Server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -57,18 +75,22 @@ func (a *App) Run(ctx context.Context) error {
 	select {
 	case err := <-errCh:
 		a.Injector.Shutdown()
+		_ = a.Telemetry.Shutdown(context.Background())
 		return err
 	case <-ctx.Done():
 	}
 
-	fmt.Println("Shutting down server")
+	logger.Info("Shutting down server")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	shutdownErr := a.Server.Shutdown(shutdownCtx)
 	if shutdownErr != nil {
-		fmt.Println("Shutdown with an error", shutdownErr)
+		logger.Error("Shutdown with an error", "error", shutdownErr)
 	}
 	a.Injector.Shutdown()
-	fmt.Println("Shutdown complete")
+	if err := a.Telemetry.Shutdown(context.Background()); err != nil {
+		logger.Error("failed to shutdown telemetry", "error", err)
+	}
+	logger.Info("Shutdown complete")
 	return shutdownErr
 }

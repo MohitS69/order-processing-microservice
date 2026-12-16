@@ -45,5 +45,11 @@ func TestConfig() *Config {
 			Namespace: "default",
 			TaskQueue: "order-service",
 		},
+		Auth: AuthConfig{
+			JWKSURL:  "http://localhost:3002/.well-known/jwks.json",
+			Issuer:   "auth-service",
+			CacheTTL: 5 * time.Minute,
+			Timeout:  3 * time.Second,
+		},
 	}
 }

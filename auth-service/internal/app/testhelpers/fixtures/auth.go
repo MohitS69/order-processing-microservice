@@ -3,7 +3,7 @@ package fixtures
 import (
 	"auth-service/internal/app/services"
 	"auth-service/internal/domain"
-	
+
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 

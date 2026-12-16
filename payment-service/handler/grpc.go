@@ -2,10 +2,12 @@ package handler
 
 import (
 	"context"
-	"fmt"
+	"log/slog"
 	"payment-service/config"
 	"shared/jitter"
 	"shared/proto/payment"
+	"shared/telemetry"
+	"time"
 
 	"google.golang.org/grpc/status"
 )
@@ -20,14 +22,20 @@ func NewPaymentGrpcHandler(cfg config.JitterConfig) *PaymentGrpcHandler {
 }
 
 func (h *PaymentGrpcHandler) ChargePayment(ctx context.Context, req *payment.ChargePaymentRequest) (*payment.ChargePaymentResponse, error) {
+	start := time.Now()
 	if err := jitter.Delay(ctx, h.jitter.Enabled, h.jitter.Min, h.jitter.Max); err != nil {
+		telemetry.RecordPaymentCharge(ctx, time.Since(start), false)
 		return nil, status.FromContextError(err).Err()
 	}
 
-	fmt.Printf("Received ChargePayment request for OrderID: %s, Amount: %d\n", req.OrderId, req.Amount)
+	slog.InfoContext(ctx, "Received ChargePayment request",
+		"order_id", req.OrderId,
+		"amount", req.Amount,
+	)
 
-	// Simulate payment processing
 	paymentId := "pay_12345"
+	telemetry.AddEvent(ctx, "payment.charged")
+	telemetry.RecordPaymentCharge(ctx, time.Since(start), true)
 
 	return &payment.ChargePaymentResponse{
 		PaymentId: paymentId,
@@ -36,12 +44,15 @@ func (h *PaymentGrpcHandler) ChargePayment(ctx context.Context, req *payment.Cha
 
 func (h *PaymentGrpcHandler) RefundPayment(ctx context.Context, req *payment.RefundPaymentRequest) (*payment.RefundPaymentResponse, error) {
 	if err := jitter.Delay(ctx, h.jitter.Enabled, h.jitter.Min, h.jitter.Max); err != nil {
+		telemetry.RecordPaymentRefund(ctx, false)
 		return nil, status.FromContextError(err).Err()
 	}
 
-	fmt.Printf("Received RefundPayment request for PaymentID: %s\n", req.PaymentId)
+	slog.InfoContext(ctx, "Received RefundPayment request", "payment_id", req.PaymentId)
 
-	// Simulate refund processing
+	telemetry.AddEvent(ctx, "payment.refunded")
+	telemetry.RecordPaymentRefund(ctx, true)
+
 	return &payment.RefundPaymentResponse{
 		PaymentId: req.PaymentId,
 	}, nil

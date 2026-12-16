@@ -1,6 +1,6 @@
 package abs
 
 type TokenService interface {
-	GenerateToken(userID string, secret []byte) (string, error)
-	VerifyToken(token string,secret []byte) (string, error)
+	GenerateToken(userID string, tokenType string) (string, error)
+	VerifyToken(token string, tokenType string) (string, error)
 }

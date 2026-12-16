@@ -1,9 +1,12 @@
 package sec
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
-type ActionFunc[T any] func(data T) error
-type CompensationFunc[T any] func(data T) error
+type ActionFunc[T any] func(ctx context.Context, data T) error
+type CompensationFunc[T any] func(ctx context.Context, data T) error
 type ReplyFunc[T any] func(data T, reply Reply) error
 
 type (
@@ -12,7 +15,7 @@ type (
 		Action(fn ActionFunc[T]) SagaStep[T]
 		Compensation(fn CompensationFunc[T]) SagaStep[T]
 		OnActionReply(replyName string, fn ReplyFunc[T]) SagaStep[T]
-		Execute(ctx *SagaContext[T]) error
+		Execute(ctx context.Context, sagaCtx *SagaContext[T]) error
 		GetName() string
 		HasAction() bool
 		HasCompensation() bool
@@ -27,7 +30,6 @@ type (
 	}
 )
 
-// newSagaStep creates a new saga step
 func newSagaStep[T any]() SagaStep[T] {
 	return &sagaStep[T]{
 		name:          "Unnamed Step",
@@ -55,16 +57,16 @@ func (s *sagaStep[T]) OnActionReply(replyName string, fn ReplyFunc[T]) SagaStep[
 	return s
 }
 
-func (s *sagaStep[T]) Execute(ctx *SagaContext[T]) error {
-	if ctx.IsCompensating {
+func (s *sagaStep[T]) Execute(ctx context.Context, sagaCtx *SagaContext[T]) error {
+	if sagaCtx.IsCompensating {
 		if s.compensation != nil {
-			return s.compensation(ctx.Data)
+			return s.compensation(ctx, sagaCtx.Data)
 		}
 		return nil
 	}
 
 	if s.action != nil {
-		return s.action(ctx.Data)
+		return s.action(ctx, sagaCtx.Data)
 	}
 	return nil
 }

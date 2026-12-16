@@ -3,7 +3,8 @@ package kafka
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
+	"shared/telemetry"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -32,16 +33,14 @@ func NewProducer(brokers []string) (*Producer, error) {
 	defer cancel()
 
 	if err := client.Ping(ctx); err != nil {
-		log.Printf("Warning: Could not connect to Kafka brokers %v: %v", brokers, err)
-		// Don't fail - allow service to start even if Kafka is down
-		// The publish will fail with proper error later
+		slog.Warn("Could not connect to Kafka brokers", "brokers", brokers, "error", err)
 	}
 
 	return &Producer{client: client}, nil
 }
 
 func (p *Producer) Publish(ctx context.Context, topic string, key, value []byte) error {
-	// Add timeout to context if not already set
+	start := time.Now()
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
@@ -53,13 +52,21 @@ func (p *Producer) Publish(ctx context.Context, topic string, key, value []byte)
 		Key:   key,
 		Value: value,
 	}
+	for key, value := range telemetry.InjectKafkaHeaders(ctx) {
+		record.Headers = append(record.Headers, kgo.RecordHeader{
+			Key:   key,
+			Value: []byte(value),
+		})
+	}
 
 	results := p.client.ProduceSync(ctx, record)
 	if err := results.FirstErr(); err != nil {
+		telemetry.RecordKafkaPublish(ctx, topic, time.Since(start), false)
 		return fmt.Errorf("failed to produce record to topic %s: %w", topic, err)
 	}
 
-	log.Printf("Published message to topic %s", topic)
+	telemetry.RecordKafkaPublish(ctx, topic, time.Since(start), true)
+	slog.InfoContext(ctx, "Published message to topic", "topic", topic)
 	return nil
 }
 

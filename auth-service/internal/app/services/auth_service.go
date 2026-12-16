@@ -5,9 +5,9 @@ import (
 	"auth-service/internal/app/abs"
 	"auth-service/internal/domain"
 	"context"
+	"log/slog"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.uber.org/zap"
 )
 
 type AuthService struct {
@@ -17,10 +17,10 @@ type AuthService struct {
 	tokenRepo    abs.TokenRepository
 	tokenService abs.TokenService
 	config       *config.Config
-	logger       *zap.Logger
+	logger       *slog.Logger
 }
 
-func NewAuthService(uow abs.UnitOfWork, hasher abs.Hasher, userRepo abs.UserRepository, tokenRepo abs.TokenRepository, tokenService abs.TokenService, conf *config.Config, logger *zap.Logger) *AuthService {
+func NewAuthService(uow abs.UnitOfWork, hasher abs.Hasher, userRepo abs.UserRepository, tokenRepo abs.TokenRepository, tokenService abs.TokenService, conf *config.Config, logger *slog.Logger) *AuthService {
 	return &AuthService{
 		uow:          uow,
 		hasher:       hasher,
@@ -88,7 +88,7 @@ func (a *AuthService) Register(ctx context.Context, req *RegisterRequest) (*regi
 		return store.TokenRepo().Create(ctx, refreshTokenDoc)
 	})
 	if execErr != nil {
-		a.logger.Error("failed to register user", zap.Error(execErr))
+		a.logger.ErrorContext(ctx, "failed to register user", "error", execErr)
 		return nil, execErr
 	}
 	return &registerResponse{User: user, AccessToken: newTokens.AccessToken, RefreshToken: newTokens.RefreshToken}, nil
@@ -115,7 +115,7 @@ func (a *AuthService) Login(ctx context.Context, req *LoginRequest) (*registerRe
 		UserID: user.ID.Hex(),
 	}
 	if err := a.tokenRepo.Update(ctx, refreshTokenDoc); err != nil {
-		a.logger.Error("failed to persist refresh token", zap.Error(err))
+		a.logger.ErrorContext(ctx, "failed to persist refresh token", "error", err)
 		return nil, err
 	}
 	return &registerResponse{User: user, AccessToken: newTokens.AccessToken, RefreshToken: newTokens.RefreshToken}, nil
@@ -125,7 +125,7 @@ func (a *AuthService) RefreshTokens(ctx context.Context, refreshToken string) (*
 	if refreshToken == "" {
 		return nil, domain.ErrorTokenNotFound
 	}
-	userID, err := a.tokenService.VerifyToken(refreshToken, []byte(a.config.TOKEN.RefreshTokenSecret))
+	userID, err := a.tokenService.VerifyToken(refreshToken, TokenTypeRefresh)
 	if err != nil {
 		return nil, err
 	}
@@ -150,14 +150,14 @@ func (a *AuthService) RefreshTokens(ctx context.Context, refreshToken string) (*
 		Token:  newTokens.RefreshToken,
 		UserID: userID,
 	}); err != nil {
-		a.logger.Error("failed to rotate refresh token", zap.Error(err))
+		a.logger.ErrorContext(ctx, "failed to rotate refresh token", "error", err)
 		return nil, err
 	}
 	return newTokens, nil
 }
 
 func (a *AuthService) Me(ctx context.Context, token string) (*domain.User, error) {
-	userID, err := a.tokenService.VerifyToken(token, a.config.TOKEN.AccessTokenSecret)
+	userID, err := a.tokenService.VerifyToken(token, TokenTypeAccess)
 	if err != nil {
 		return nil, err
 	}
@@ -173,11 +173,11 @@ func (a *AuthService) Me(ctx context.Context, token string) (*domain.User, error
 }
 
 func (a *AuthService) generateTokens(userID string) (*tokens, error) {
-	accessToken, err := a.tokenService.GenerateToken(userID, a.config.TOKEN.AccessTokenSecret)
+	accessToken, err := a.tokenService.GenerateToken(userID, TokenTypeAccess)
 	if err != nil {
 		return nil, err
 	}
-	refreshToken, err := a.tokenService.GenerateToken(userID, []byte(a.config.TOKEN.RefreshTokenSecret))
+	refreshToken, err := a.tokenService.GenerateToken(userID, TokenTypeRefresh)
 	if err != nil {
 		return nil, err
 	}

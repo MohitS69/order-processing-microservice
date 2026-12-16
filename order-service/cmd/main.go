@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"shared/telemetry"
 	"time"
 
 	"order-service/internal/orders"
 	"order-service/internal/orders/features/place_order"
 	"order-service/pkg/app"
+	authpkg "order-service/pkg/auth"
 	"order-service/pkg/config"
 	"order-service/pkg/grpc"
 	"order-service/pkg/kafka"
@@ -16,16 +19,17 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 	"go.uber.org/fx"
-	"go.uber.org/zap"
 )
 
 func main() {
 	fx.New(
 		// Infrastructure Module - provides common dependencies
 		fx.Provide(
+			NewTelemetry,
 			NewLogger,
 			NewValidator,
 			NewConfig,
+			NewAuthVerifier,
 			app.NewGinEngine,
 			NewHTTPServer,
 			NewKafkaProducer,
@@ -40,9 +44,26 @@ func main() {
 	).Run()
 }
 
-// NewLogger creates a zap logger
-func NewLogger(c *config.Config) *zap.Logger {
-	return config.MustSetupLogger(c)
+// NewTelemetry sets up OpenTelemetry and slog logging
+func NewTelemetry(c *config.Config) (*telemetry.Telemetry, error) {
+	return telemetry.Setup(context.Background(), telemetry.Config{
+		ServiceName:    c.SerivceName,
+		ServiceVersion: c.Version,
+		Environment:    c.ENV,
+		OTLPEndpoint:   c.OTel.ExporterOTLPEndpoint,
+		OTLPInsecure:   c.OTel.ExporterOTLPInsecure,
+		Stdout:         c.ENV == "development",
+	})
+}
+
+// NewAuthVerifier creates the JWT verifier from application config
+func NewAuthVerifier(c *config.Config) (*authpkg.Verifier, error) {
+	return authpkg.NewVerifier(c.Auth)
+}
+
+// NewLogger returns the configured slog logger
+func NewLogger(tel *telemetry.Telemetry) *slog.Logger {
+	return tel.Logger
 }
 
 // NewValidator creates a validator instance
@@ -59,11 +80,11 @@ func NewConfig() *config.Config {
 func NewHTTPServer(
 	engine *gin.Engine,
 	cfg *config.Config,
-	logger *zap.Logger,
+	logger *slog.Logger,
 ) *http.Server {
-	addr := fmt.Sprintf(":%d", cfg.HTTPPort) // e.g., ":8080"
+	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
 
-	logger.Info("Configuring HTTP server", zap.String("address", addr))
+	logger.Info("Configuring HTTP server", "address", addr)
 
 	return &http.Server{
 		Addr:         addr,
@@ -75,12 +96,12 @@ func NewHTTPServer(
 }
 
 // NewKafkaProducer creates a Kafka producer
-func NewKafkaProducer(cfg *config.Config, logger *zap.Logger) (*kafka.Producer, error) {
-	logger.Info("Initializing Kafka producer", zap.Strings("brokers", cfg.Kafka.Brokers))
+func NewKafkaProducer(cfg *config.Config, logger *slog.Logger) (*kafka.Producer, error) {
+	logger.Info("Initializing Kafka producer", "brokers", cfg.Kafka.Brokers)
 
 	producer, err := kafka.NewProducer(cfg.Kafka.Brokers)
 	if err != nil {
-		fmt.Println(err)
+		logger.Error("Failed to create Kafka producer", "error", err)
 		return nil, err
 	}
 
@@ -88,10 +109,10 @@ func NewKafkaProducer(cfg *config.Config, logger *zap.Logger) (*kafka.Producer, 
 }
 
 // NewGRPCClients creates gRPC clients for external services
-func NewGRPCClients(cfg *config.Config, logger *zap.Logger) (*grpc.Clients, error) {
+func NewGRPCClients(cfg *config.Config, logger *slog.Logger) (*grpc.Clients, error) {
 	logger.Info("Initializing gRPC clients",
-		zap.String("payment_service", cfg.GRPC.PaymentService),
-		zap.String("inventory_service", cfg.GRPC.InventoryService),
+		"payment_service", cfg.GRPC.PaymentService,
+		"inventory_service", cfg.GRPC.InventoryService,
 	)
 
 	clients, err := grpc.NewClients(cfg)
@@ -108,7 +129,8 @@ func RegisterHooks(
 	srv *http.Server,
 	producer *kafka.Producer,
 	temporalRuntime *place_order.TemporalRuntime,
-	logger *zap.Logger,
+	tel *telemetry.Telemetry,
+	logger *slog.Logger,
 	cfg *config.Config,
 ) {
 	lc.Append(fx.Hook{
@@ -120,9 +142,9 @@ func RegisterHooks(
 			}
 
 			go func() {
-				logger.Info("Starting HTTP server", zap.String("address", srv.Addr))
+				logger.Info("Starting HTTP server", "address", srv.Addr)
 				if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-					logger.Fatal("HTTP server failed", zap.Error(err))
+					logger.Error("HTTP server failed", "error", err)
 				}
 			}()
 
@@ -134,7 +156,7 @@ func RegisterHooks(
 
 			logger.Info("Shutting down HTTP server")
 			if err := srv.Shutdown(ctx); err != nil {
-				logger.Error("HTTP server shutdown failed", zap.Error(err))
+				logger.Error("HTTP server shutdown failed", "error", err)
 				return err
 			}
 
@@ -143,6 +165,10 @@ func RegisterHooks(
 
 			logger.Info("Closing Kafka producer")
 			producer.Close()
+
+			if err := tel.Shutdown(context.Background()); err != nil {
+				logger.Error("Failed to shutdown telemetry", "error", err)
+			}
 
 			logger.Info("Application stopped successfully")
 			return nil

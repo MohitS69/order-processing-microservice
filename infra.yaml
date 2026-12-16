@@ -22,8 +22,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_NUM_PARTITIONS: 3
-# if you want to use kafka aliases then always use docker exec -it <id> bash/sh -l. -l means in login mod so that it sources the profile folder
-# or else you have to source it manually in the bash if you didn't provide the -l flag
+    # if you want to use kafka aliases then always use docker exec -it <id> bash/sh -l. -l means in login mod so that it sources the profile folder
+    # or else you have to source it manually in the bash if you didn't provide the -l flag
     volumes:
       - ./docker/kafka/kafka-aliases.sh:/etc/profile.d/alias.sh:ro
 

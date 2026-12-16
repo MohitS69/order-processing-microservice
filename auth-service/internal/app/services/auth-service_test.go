@@ -6,12 +6,13 @@ import (
 	"auth-service/internal/domain"
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.uber.org/zap"
 )
 
 func TestAuthServiceTestSuite(t *testing.T) {
@@ -38,7 +39,7 @@ func (s *AuthServiceTestSuite) SetupTest() {
 	s.tokenService = &mocks.MockTokenService{}
 	s.uow = mocks.NewMockUnitOfWork(mocks.NewMockUnitOfWorkStore(s.userRepo, s.tokenRepo))
 	s.config = config.TestConfig()
-	s.authService = NewAuthService(s.uow, s.hasherService, s.userRepo, s.tokenRepo, s.tokenService, s.config, zap.NewNop())
+	s.authService = NewAuthService(s.uow, s.hasherService, s.userRepo, s.tokenRepo, s.tokenService, s.config, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 func (s *AuthServiceTestSuite) TestRegister_Success() {
@@ -55,8 +56,8 @@ func (s *AuthServiceTestSuite) TestRegister_Success() {
 	s.userRepo.On("FindByEmail", s.ctx, req.Email).Return(nil, nil)
 	s.hasherService.On("GenerateHash", req.Password).Return(hashedPassword, nil)
 	s.userRepo.On("Create", s.ctx, mock.AnythingOfType("*domain.User")).Return(nil)
-	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), s.config.TOKEN.AccessTokenSecret).Return(accessToken, nil).Once()
-	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), []byte(s.config.TOKEN.RefreshTokenSecret)).Return(refreshToken, nil).Once()
+	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), "access").Return(accessToken, nil).Once()
+	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), "refresh").Return(refreshToken, nil).Once()
 	s.tokenRepo.On("Create", s.ctx, mock.AnythingOfType("*domain.Token")).Return(nil)
 
 	resp, err := s.authService.Register(s.ctx, &req)
@@ -104,8 +105,8 @@ func (s *AuthServiceTestSuite) TestRegister_RollsBack_When_Token_Create_Fails() 
 	s.userRepo.On("FindByEmail", s.ctx, req.Email).Return(nil, nil)
 	s.hasherService.On("GenerateHash", req.Password).Return("hashed", nil)
 	s.userRepo.On("Create", s.ctx, mock.AnythingOfType("*domain.User")).Return(nil)
-	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), s.config.TOKEN.AccessTokenSecret).Return("access", nil)
-	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), []byte(s.config.TOKEN.RefreshTokenSecret)).Return("refresh", nil)
+	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), "access").Return("access", nil)
+	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), "refresh").Return("refresh", nil)
 	s.tokenRepo.On("Create", s.ctx, mock.AnythingOfType("*domain.Token")).Return(dbErr)
 
 	resp, err := s.authService.Register(s.ctx, &req)
@@ -131,8 +132,8 @@ func (s *AuthServiceTestSuite) TestLogin_Success() {
 
 	s.userRepo.On("FindByEmail", s.ctx, req.Email).Return(user, nil)
 	s.hasherService.On("CompareHash", req.Password, user.Password).Return(true, nil)
-	s.tokenService.On("GenerateToken", user.ID.Hex(), s.config.TOKEN.AccessTokenSecret).Return(accessTokenStr, nil)
-	s.tokenService.On("GenerateToken", user.ID.Hex(), []byte(s.config.TOKEN.RefreshTokenSecret)).Return(refreshTokenStr, nil)
+	s.tokenService.On("GenerateToken", user.ID.Hex(), "access").Return(accessTokenStr, nil)
+	s.tokenService.On("GenerateToken", user.ID.Hex(), "refresh").Return(refreshTokenStr, nil)
 	s.tokenRepo.On("Update", s.ctx, mock.MatchedBy(func(t *domain.Token) bool {
 		return t.UserID == user.ID.Hex() && t.Token == refreshTokenStr
 	})).Return(nil)
@@ -189,8 +190,8 @@ func (s *AuthServiceTestSuite) TestLogin_Fails_When_Token_Persist_Fails() {
 
 	s.userRepo.On("FindByEmail", s.ctx, req.Email).Return(user, nil)
 	s.hasherService.On("CompareHash", req.Password, user.Password).Return(true, nil)
-	s.tokenService.On("GenerateToken", user.ID.Hex(), s.config.TOKEN.AccessTokenSecret).Return("access", nil)
-	s.tokenService.On("GenerateToken", user.ID.Hex(), []byte(s.config.TOKEN.RefreshTokenSecret)).Return("refresh", nil)
+	s.tokenService.On("GenerateToken", user.ID.Hex(), "access").Return("access", nil)
+	s.tokenService.On("GenerateToken", user.ID.Hex(), "refresh").Return("refresh", nil)
 	s.tokenRepo.On("Update", s.ctx, mock.AnythingOfType("*domain.Token")).Return(dbErr)
 
 	resp, err := s.authService.Login(s.ctx, &req)
@@ -203,11 +204,11 @@ func (s *AuthServiceTestSuite) TestRefreshTokens_Success() {
 	userID := bson.NewObjectID()
 	user := &domain.User{ID: userID}
 
-	s.tokenService.On("VerifyToken", refreshToken, []byte(s.config.TOKEN.RefreshTokenSecret)).Return(userID.Hex(), nil)
+	s.tokenService.On("VerifyToken", refreshToken, "refresh").Return(userID.Hex(), nil)
 	s.tokenRepo.On("FindByToken", s.ctx, refreshToken).Return(&domain.Token{Token: refreshToken, UserID: userID.Hex()}, nil)
 	s.userRepo.On("FindByID", s.ctx, userID).Return(user, nil)
-	s.tokenService.On("GenerateToken", userID.Hex(), s.config.TOKEN.AccessTokenSecret).Return("new-access", nil)
-	s.tokenService.On("GenerateToken", userID.Hex(), []byte(s.config.TOKEN.RefreshTokenSecret)).Return("new-refresh", nil)
+	s.tokenService.On("GenerateToken", userID.Hex(), "access").Return("new-access", nil)
+	s.tokenService.On("GenerateToken", userID.Hex(), "refresh").Return("new-refresh", nil)
 	s.tokenRepo.On("Update", s.ctx, mock.MatchedBy(func(t *domain.Token) bool {
 		return t.UserID == userID.Hex() && t.Token == "new-refresh"
 	})).Return(nil)
@@ -229,7 +230,7 @@ func (s *AuthServiceTestSuite) TestRefreshTokens_Token_Not_Stored() {
 	refreshToken := "unknown-refresh"
 	userID := bson.NewObjectID()
 
-	s.tokenService.On("VerifyToken", refreshToken, []byte(s.config.TOKEN.RefreshTokenSecret)).Return(userID.Hex(), nil)
+	s.tokenService.On("VerifyToken", refreshToken, "refresh").Return(userID.Hex(), nil)
 	s.tokenRepo.On("FindByToken", s.ctx, refreshToken).Return(nil, domain.ErrorTokenNotFound)
 
 	tokens, err := s.authService.RefreshTokens(s.ctx, refreshToken)
@@ -245,7 +246,7 @@ func (s *AuthServiceTestSuite) Test_Me_Success() {
 		Email:    "test@example.com",
 		Password: "password123",
 	}
-	s.tokenService.On("VerifyToken", userID.Hex(), s.config.TOKEN.AccessTokenSecret).Return(userID.Hex(), nil)
+	s.tokenService.On("VerifyToken", userID.Hex(), "access").Return(userID.Hex(), nil)
 	s.userRepo.On("FindByID", s.ctx, userID).Return(user, nil)
 	resp, err := s.authService.Me(s.ctx, userID.Hex())
 	s.NoError(err)
@@ -255,7 +256,7 @@ func (s *AuthServiceTestSuite) Test_Me_Success() {
 }
 
 func (s *AuthServiceTestSuite) Test_Me_Invalid_Token() {
-	s.tokenService.On("VerifyToken", "bad-token", s.config.TOKEN.AccessTokenSecret).Return("", errors.New("invalid token"))
+	s.tokenService.On("VerifyToken", "bad-token", "access").Return("", errors.New("invalid token"))
 	resp, err := s.authService.Me(s.ctx, "bad-token")
 	s.Error(err)
 	s.Nil(resp)
@@ -315,7 +316,7 @@ func (s *AuthServiceTestSuite) TestRegister_Access_Token_Error() {
 	s.userRepo.On("FindByEmail", s.ctx, req.Email).Return(nil, nil)
 	s.hasherService.On("GenerateHash", req.Password).Return("hashed", nil)
 	s.userRepo.On("Create", s.ctx, mock.AnythingOfType("*domain.User")).Return(nil)
-	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), s.config.TOKEN.AccessTokenSecret).Return("", tokenErr)
+	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), "access").Return("", tokenErr)
 
 	resp, err := s.authService.Register(s.ctx, &req)
 
@@ -331,8 +332,8 @@ func (s *AuthServiceTestSuite) TestRegister_Refresh_Token_Error() {
 	s.userRepo.On("FindByEmail", s.ctx, req.Email).Return(nil, nil)
 	s.hasherService.On("GenerateHash", req.Password).Return("hashed", nil)
 	s.userRepo.On("Create", s.ctx, mock.AnythingOfType("*domain.User")).Return(nil)
-	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), s.config.TOKEN.AccessTokenSecret).Return("access", nil)
-	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), []byte(s.config.TOKEN.RefreshTokenSecret)).Return("", tokenErr)
+	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), "access").Return("access", nil)
+	s.tokenService.On("GenerateToken", mock.AnythingOfType("string"), "refresh").Return("", tokenErr)
 
 	resp, err := s.authService.Register(s.ctx, &req)
 
@@ -362,7 +363,7 @@ func (s *AuthServiceTestSuite) TestLogin_Access_Token_Error() {
 
 	s.userRepo.On("FindByEmail", s.ctx, req.Email).Return(user, nil)
 	s.hasherService.On("CompareHash", req.Password, user.Password).Return(true, nil)
-	s.tokenService.On("GenerateToken", user.ID.Hex(), s.config.TOKEN.AccessTokenSecret).Return("", tokenErr)
+	s.tokenService.On("GenerateToken", user.ID.Hex(), "access").Return("", tokenErr)
 
 	resp, err := s.authService.Login(s.ctx, &req)
 
@@ -378,8 +379,8 @@ func (s *AuthServiceTestSuite) TestLogin_Refresh_Token_Error() {
 
 	s.userRepo.On("FindByEmail", s.ctx, req.Email).Return(user, nil)
 	s.hasherService.On("CompareHash", req.Password, user.Password).Return(true, nil)
-	s.tokenService.On("GenerateToken", user.ID.Hex(), s.config.TOKEN.AccessTokenSecret).Return("access", nil)
-	s.tokenService.On("GenerateToken", user.ID.Hex(), []byte(s.config.TOKEN.RefreshTokenSecret)).Return("", tokenErr)
+	s.tokenService.On("GenerateToken", user.ID.Hex(), "access").Return("access", nil)
+	s.tokenService.On("GenerateToken", user.ID.Hex(), "refresh").Return("", tokenErr)
 
 	resp, err := s.authService.Login(s.ctx, &req)
 
@@ -392,7 +393,7 @@ func (s *AuthServiceTestSuite) TestRefreshTokens_Verify_Error() {
 	refreshToken := "bad-refresh"
 	verifyErr := errors.New("invalid token")
 
-	s.tokenService.On("VerifyToken", refreshToken, []byte(s.config.TOKEN.RefreshTokenSecret)).Return("", verifyErr)
+	s.tokenService.On("VerifyToken", refreshToken, "refresh").Return("", verifyErr)
 
 	tokens, err := s.authService.RefreshTokens(s.ctx, refreshToken)
 
@@ -404,7 +405,7 @@ func (s *AuthServiceTestSuite) TestRefreshTokens_Verify_Error() {
 func (s *AuthServiceTestSuite) TestRefreshTokens_Invalid_UserID() {
 	refreshToken := "valid-refresh"
 
-	s.tokenService.On("VerifyToken", refreshToken, []byte(s.config.TOKEN.RefreshTokenSecret)).Return("not-an-object-id", nil)
+	s.tokenService.On("VerifyToken", refreshToken, "refresh").Return("not-an-object-id", nil)
 	s.tokenRepo.On("FindByToken", s.ctx, refreshToken).Return(&domain.Token{Token: refreshToken}, nil)
 
 	tokens, err := s.authService.RefreshTokens(s.ctx, refreshToken)
@@ -418,7 +419,7 @@ func (s *AuthServiceTestSuite) TestRefreshTokens_User_Not_Found() {
 	refreshToken := "valid-refresh"
 	userID := bson.NewObjectID()
 
-	s.tokenService.On("VerifyToken", refreshToken, []byte(s.config.TOKEN.RefreshTokenSecret)).Return(userID.Hex(), nil)
+	s.tokenService.On("VerifyToken", refreshToken, "refresh").Return(userID.Hex(), nil)
 	s.tokenRepo.On("FindByToken", s.ctx, refreshToken).Return(&domain.Token{Token: refreshToken, UserID: userID.Hex()}, nil)
 	s.userRepo.On("FindByID", s.ctx, userID).Return(nil, domain.ErrorUserNotFound)
 
@@ -434,10 +435,10 @@ func (s *AuthServiceTestSuite) TestRefreshTokens_Generate_Token_Error() {
 	userID := bson.NewObjectID()
 	tokenErr := errors.New("token generation failed")
 
-	s.tokenService.On("VerifyToken", refreshToken, []byte(s.config.TOKEN.RefreshTokenSecret)).Return(userID.Hex(), nil)
+	s.tokenService.On("VerifyToken", refreshToken, "refresh").Return(userID.Hex(), nil)
 	s.tokenRepo.On("FindByToken", s.ctx, refreshToken).Return(&domain.Token{Token: refreshToken, UserID: userID.Hex()}, nil)
 	s.userRepo.On("FindByID", s.ctx, userID).Return(&domain.User{ID: userID}, nil)
-	s.tokenService.On("GenerateToken", userID.Hex(), s.config.TOKEN.AccessTokenSecret).Return("", tokenErr)
+	s.tokenService.On("GenerateToken", userID.Hex(), "access").Return("", tokenErr)
 
 	tokens, err := s.authService.RefreshTokens(s.ctx, refreshToken)
 
@@ -451,11 +452,11 @@ func (s *AuthServiceTestSuite) TestRefreshTokens_Update_Error() {
 	userID := bson.NewObjectID()
 	updateErr := errors.New("update failed")
 
-	s.tokenService.On("VerifyToken", refreshToken, []byte(s.config.TOKEN.RefreshTokenSecret)).Return(userID.Hex(), nil)
+	s.tokenService.On("VerifyToken", refreshToken, "refresh").Return(userID.Hex(), nil)
 	s.tokenRepo.On("FindByToken", s.ctx, refreshToken).Return(&domain.Token{Token: refreshToken, UserID: userID.Hex()}, nil)
 	s.userRepo.On("FindByID", s.ctx, userID).Return(&domain.User{ID: userID}, nil)
-	s.tokenService.On("GenerateToken", userID.Hex(), s.config.TOKEN.AccessTokenSecret).Return("new-access", nil)
-	s.tokenService.On("GenerateToken", userID.Hex(), []byte(s.config.TOKEN.RefreshTokenSecret)).Return("new-refresh", nil)
+	s.tokenService.On("GenerateToken", userID.Hex(), "access").Return("new-access", nil)
+	s.tokenService.On("GenerateToken", userID.Hex(), "refresh").Return("new-refresh", nil)
 	s.tokenRepo.On("Update", s.ctx, mock.AnythingOfType("*domain.Token")).Return(updateErr)
 
 	tokens, err := s.authService.RefreshTokens(s.ctx, refreshToken)
@@ -465,7 +466,7 @@ func (s *AuthServiceTestSuite) TestRefreshTokens_Update_Error() {
 }
 
 func (s *AuthServiceTestSuite) Test_Me_Invalid_UserID() {
-	s.tokenService.On("VerifyToken", "token", s.config.TOKEN.AccessTokenSecret).Return("not-an-object-id", nil)
+	s.tokenService.On("VerifyToken", "token", "access").Return("not-an-object-id", nil)
 
 	resp, err := s.authService.Me(s.ctx, "token")
 
@@ -476,7 +477,7 @@ func (s *AuthServiceTestSuite) Test_Me_Invalid_UserID() {
 
 func (s *AuthServiceTestSuite) Test_Me_User_Not_Found() {
 	userID := bson.NewObjectID()
-	s.tokenService.On("VerifyToken", "token", s.config.TOKEN.AccessTokenSecret).Return(userID.Hex(), nil)
+	s.tokenService.On("VerifyToken", "token", "access").Return(userID.Hex(), nil)
 	s.userRepo.On("FindByID", s.ctx, userID).Return(nil, domain.ErrorUserNotFound)
 
 	resp, err := s.authService.Me(s.ctx, "token")

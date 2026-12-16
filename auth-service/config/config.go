@@ -1,7 +1,7 @@
 package config
 
 import (
-	"log"
+	"log/slog"
 	"os"
 	"time"
 
@@ -74,19 +74,22 @@ func MustLoad() *Config {
 	v.AddConfigPath("./config") // optional fallback
 
 	cwd, _ := os.Getwd()
-	log.Println("CWD:", cwd)
+	slog.Debug("Working directory", "cwd", cwd)
 
 	if err := v.ReadInConfig(); err != nil {
-		log.Fatalf("Error while reading the config: %v", err)
+		slog.Error("Error while reading the config", "error", err)
+		os.Exit(1)
 	}
 
 	if err := v.Unmarshal(&config); err != nil {
-		log.Fatalf("Error while unmarshalling: %v", err)
+		slog.Error("Error while unmarshalling config", "error", err)
+		os.Exit(1)
 	}
 
 	privateKey, err := os.ReadFile("certs/private.pem")
 	if err != nil {
-		log.Fatalf("Failed to read private key: %v", err)
+		slog.Error("Failed to read private key", "error", err)
+		os.Exit(1)
 	}
 	config.TOKEN.AccessTokenSecret = privateKey
 

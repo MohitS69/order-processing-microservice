@@ -12,7 +12,8 @@ type UserRepository struct {
 	mu sync.Mutex
 	db map[bson.ObjectID]*domain.User
 }
-func NewInMemUserRepository() *UserRepository{
+
+func NewInMemUserRepository() *UserRepository {
 	return &UserRepository{
 		mu: sync.Mutex{},
 		db: make(map[bson.ObjectID]*domain.User),

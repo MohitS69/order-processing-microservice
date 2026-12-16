@@ -4,7 +4,7 @@ type GetOrderQuery struct {
 	ID string
 }
 
-func NewGetOrderQuery(id string) *GetOrderQuery{
+func NewGetOrderQuery(id string) *GetOrderQuery {
 	return &GetOrderQuery{
 		ID: id,
 	}

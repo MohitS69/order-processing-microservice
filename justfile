@@ -2,6 +2,30 @@ set shell := ["bash", "-cu"]
 
 services := "order-service payment-service inventory-service delivery-service"
 
+# Run all services concurrently
+[parallel]
+run-all: run-auth-service run-inventory-service run-payment-service run-order-service run-delivery-service
+
+[private]
+run-auth-service:
+    cd auth-service && mkdir -p bin && go build -o bin/auth-service ./cmd && exec ./bin/auth-service
+
+[private]
+run-inventory-service:
+    cd inventory-service && mkdir -p bin && go build -o bin/inventory-service . && exec ./bin/inventory-service
+
+[private]
+run-payment-service:
+    cd payment-service && mkdir -p bin && go build -o bin/payment-service . && exec ./bin/payment-service
+
+[private]
+run-order-service:
+    cd order-service && mkdir -p bin && go build -o bin/order-service ./cmd && KAFKA_BROKERS="${KAFKA_BROKERS:-localhost:9092}" exec ./bin/order-service
+
+[private]
+run-delivery-service:
+    cd delivery-service && mkdir -p bin && go build -o bin/delivery-service . && exec ./bin/delivery-service
+
 # Build all services
 build-all:
     for service in {{services}}; do \

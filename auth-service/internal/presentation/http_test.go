@@ -442,11 +442,14 @@ func TestHTTPHandler_Refresh(t *testing.T) {
 			t.Fatal("expected new refresh_token cookie")
 		}
 		cfg := config.TestConfig()
-		tokenSvc := services.NewTokenService(cfg.SerivceName)
-		if _, err := tokenSvc.VerifyToken(newAccess.Value, cfg.TOKEN.AccessTokenSecret); err != nil {
+		tokenSvc, err := services.NewTokenService(cfg.SerivceName, cfg.TOKEN.AccessTokenSecret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tokenSvc.VerifyToken(newAccess.Value, services.TokenTypeAccess); err != nil {
 			t.Errorf("expected valid new access token: %v", err)
 		}
-		if _, err := tokenSvc.VerifyToken(newRefresh.Value, []byte(cfg.TOKEN.RefreshTokenSecret)); err != nil {
+		if _, err := tokenSvc.VerifyToken(newRefresh.Value, services.TokenTypeRefresh); err != nil {
 			t.Errorf("expected valid new refresh token: %v", err)
 		}
 	})
@@ -464,4 +467,35 @@ func TestHTTPHandler_Refresh(t *testing.T) {
 			t.Fatalf("got status: %d, want: %d; body: %s", resp.StatusCode, http.StatusUnauthorized, body)
 		}
 	})
+}
+
+func TestHTTPHandler_JWKS(t *testing.T) {
+	env := newTestEnv(t)
+
+	resp, err := http.Get(env.server.URL + "/.well-known/jwks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("got status: %d, want: %d", resp.StatusCode, http.StatusOK)
+	}
+
+	var body struct {
+		Keys []struct {
+			Kty string `json:"kty"`
+			Kid string `json:"kid"`
+			Alg string `json:"alg"`
+			Use string `json:"use"`
+		} `json:"keys"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Keys) != 1 {
+		t.Fatalf("got %d keys, want 1", len(body.Keys))
+	}
+	if body.Keys[0].Kty != "RSA" || body.Keys[0].Kid == "" || body.Keys[0].Alg != "RS256" || body.Keys[0].Use != "sig" {
+		t.Errorf("unexpected JWK: %+v", body.Keys[0])
+	}
 }

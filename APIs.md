@@ -11,15 +11,16 @@ Port: `3002` (config `http_port`)
 | POST | `/login` | `{ "email": string, "password": string }` | `{ "user": User }` | `200 OK`; sets `access_token` and `refresh_token` cookies. `401` on invalid credentials. |
 | GET | `/me` | `access_token` cookie | `{ "user": User }` | `200 OK`; `401` if cookie/token invalid, `404` if user not found. |
 | GET | `/refresh` | `refresh_token` cookie | No body | `200 OK`; rotates and sets new `access_token` and `refresh_token` cookies. `401` on failure. |
+| GET | `/.well-known/jwks.json` | - | JWKS JSON | Public RSA keys used to verify `RS256` access tokens. |
 
 ### order-service
-Port: `3002` (config `http_port`; note: collides with auth-service if run together)
+Port: `3003` (config `http_port`)
 
-Routes are registered on the root Gin group (`/`).
+Routes are registered on the root Gin group (`/`). All routes except `/health` require authentication via the `access_token` cookie or `Authorization: Bearer <token>`, verified against auth-service JWKS.
 
 | Method | Path | Request | Response | Notes |
 |--------|------|---------|----------|-------|
-| GET | `/health` | - | `{ "status": "healthy", "time": RFC3339 }` | Health check. |
+| GET | `/health` | - | `{ "status": "healthy", "time": RFC3339 }` | Public health check. |
 | POST | `/` | `{ "product_id": string, "quantity": int, "amount": int }` | `{ "order_id": string }` | Place order; runs the `place_order_saga` (inventory + payment gRPC calls, Kafka publish). |
 | GET | `/` | - | `{ "orders": Order[] }` | List all orders. |
 | GET | `/:order_id` | Path param `order_id` | `Order` | Get a single order by ID. |

@@ -4,8 +4,9 @@ import (
 	"auth-service/internal/app/services"
 	"auth-service/internal/domain"
 	"errors"
-	"fmt"
+	"log/slog"
 	"net/http"
+	"shared/telemetry"
 	"time"
 )
 
@@ -15,20 +16,34 @@ const (
 )
 
 type HTTPHandler struct {
-	authService *services.AuthService
+	authService  *services.AuthService
+	tokenService *services.JwtTokenService
 }
 
-func NewHTTPHandler(authService *services.AuthService) *HTTPHandler {
+func NewHTTPHandler(authService *services.AuthService, tokenService *services.JwtTokenService) *HTTPHandler {
 	return &HTTPHandler{
-		authService: authService,
+		authService:  authService,
+		tokenService: tokenService,
 	}
 }
 
 func (h *HTTPHandler) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /register", h.RegisterHandler)
-	mux.HandleFunc("POST /login", h.LoginHandler)
-	mux.HandleFunc("GET /me", h.MeHandler)
-	mux.HandleFunc("GET /refresh", h.RefreshTokensHandler)
+	mux.Handle("POST /register", telemetry.HTTPMiddleware(http.MethodPost, "/register", http.HandlerFunc(h.RegisterHandler)))
+	mux.Handle("POST /login", telemetry.HTTPMiddleware(http.MethodPost, "/login", http.HandlerFunc(h.LoginHandler)))
+	mux.Handle("GET /me", telemetry.HTTPMiddleware(http.MethodGet, "/me", http.HandlerFunc(h.MeHandler)))
+	mux.Handle("GET /refresh", telemetry.HTTPMiddleware(http.MethodGet, "/refresh", http.HandlerFunc(h.RefreshTokensHandler)))
+	mux.HandleFunc("GET /.well-known/jwks.json", h.JWKSHandler)
+}
+
+func (h *HTTPHandler) JWKSHandler(w http.ResponseWriter, r *http.Request) {
+	data, err := h.tokenService.JWKSJSON()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 func (h *HTTPHandler) RegisterHandler(w http.ResponseWriter, r *http.Request) {
@@ -53,7 +68,7 @@ func (h *HTTPHandler) RegisterHandler(w http.ResponseWriter, r *http.Request) {
 	h.setCookies(w, resp.AccessToken, resp.RefreshToken)
 	err = writeJSON(w, http.StatusCreated, envelope{"user": resp.User}, nil)
 	if err != nil {
-		fmt.Println(err)
+		slog.ErrorContext(r.Context(), "failed to write response", "error", err)
 		return
 	}
 }

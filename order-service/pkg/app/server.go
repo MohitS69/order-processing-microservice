@@ -1,19 +1,21 @@
 package app
 
 import (
+	"log/slog"
 	"net/http"
+	"shared/telemetry"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
+	"go.opentelemetry.io/otel/trace"
 )
 
-func NewGinEngine(logger *zap.Logger) *gin.Engine {
+func NewGinEngine(logger *slog.Logger) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
 	router.Use(gin.Recovery())
-	router.Use(LoggerMiddleware(logger))
+	router.Use(TelemetryMiddleware(logger))
 
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
@@ -25,23 +27,39 @@ func NewGinEngine(logger *zap.Logger) *gin.Engine {
 	return router
 }
 
-func LoggerMiddleware(logger *zap.Logger) gin.HandlerFunc {
+func TelemetryMiddleware(logger *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
-		path := c.Request.URL.Path
-		query := c.Request.URL.RawQuery
+		method := c.Request.Method
+		route := c.FullPath()
+		if route == "" {
+			route = c.Request.URL.Path
+		}
+
+		ctx := telemetry.ExtractHTTPContext(c.Request.Context(), c.Request.Header)
+		var span trace.Span
+		if method == http.MethodPost && route == "/" {
+			ctx, span = telemetry.StartHTTPServerSpan(ctx, method, route, c.Request.Host)
+		}
+		c.Request = c.Request.WithContext(ctx)
+		telemetry.HTTPRequestStarted(ctx)
 
 		c.Next()
 
-		latency := time.Since(start)
+		status := c.Writer.Status()
+		duration := time.Since(start)
+		if span != nil {
+			telemetry.EndHTTPServerSpan(span, status)
+		}
+		telemetry.RecordHTTPRequest(ctx, method, route, status, duration, c.Request.ContentLength)
+		telemetry.HTTPRequestFinished(ctx)
 
-		logger.Info("HTTP Request",
-			zap.String("method", c.Request.Method),
-			zap.String("path", path),
-			zap.String("query", query),
-			zap.Int("status", c.Writer.Status()),
-			zap.Duration("latency", latency),
-			zap.String("ip", c.ClientIP()),
+		logger.InfoContext(ctx, "HTTP Request",
+			"method", method,
+			"route", route,
+			"status", status,
+			"latency", duration,
+			"ip", c.ClientIP(),
 		)
 	}
 }

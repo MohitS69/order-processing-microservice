@@ -1,6 +1,6 @@
 service_name: "order-service"
 version: "1.0.0"
-http_port: 3002
+http_port: 3003
 env: "development"
 
 db:
@@ -57,3 +57,8 @@ temporal:
     address: "localhost:7233"
     namespace: "default"
     task_queue: "order-service"
+auth:
+    jwks_url: "http://localhost:3002/.well-known/jwks.json"
+    issuer: "auth-service"
+    cache_ttl: "5m"
+    timeout: "3s"

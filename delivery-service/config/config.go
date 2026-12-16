@@ -1,7 +1,8 @@
 package config
 
 import (
-	"log"
+	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -61,11 +62,13 @@ func MustLoad() *Config {
 	v.BindEnv("kafka.brokers", "KAFKA_BROKERS")
 
 	if err := v.ReadInConfig(); err != nil {
-		log.Fatalf("Error while reading the config: %v", err)
+		slog.Error("Error while reading the config", "error", err)
+		os.Exit(1)
 	}
 
 	if err := v.Unmarshal(&config); err != nil {
-		log.Fatalf("Error while unmarshalling: %v", err)
+		slog.Error("Error while unmarshalling config", "error", err)
+		os.Exit(1)
 	}
 
 	return &config

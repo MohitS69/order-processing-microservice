@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,7 +15,7 @@ func main() {
 	defer stop()
 
 	if err := app.New().Run(ctx); err != nil {
-		fmt.Println("server error:", err)
+		slog.Error("server error", "error", err)
 		os.Exit(1)
 	}
 }

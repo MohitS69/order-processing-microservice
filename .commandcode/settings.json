@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Shell(python3 -c \"import yaml; yaml.safe_load(open('infra.yaml')); print('valid')\")",
+      "Shell(head:*)",
+      "Shell(tail -80 ~/.zsh_history 2>/dev/null | strings | tail -40; echo \"=== bash ===\"; tail -60 ~/.bash_history 2>/dev/null; echo \"=== fish ===\"; tail -40 ~/.local/share/fish/fish_history 2>/dev/null)",
+      "Shell(just:*)",
+      "Shell(docker:*)",
+      "Shell(for:*)",
+      "Shell(do:*)",
+      "Shell(done:*)",
+      "Shell(just --version; just --help | head -60; grep -R \"parallel\" -n $(dirname $(which just))/../share/doc 2>/dev/null | head)",
+      "Shell(just --help | grep -i -A2 -B2 'parallel\\|jobs'; strings $(which just) 2>/dev/null | grep -i '^parallel$\\|parallel' | sort -u | head -20)",
+      "Shell(tmp=$(mktemp -d); cat > \"$tmp/justfile\" <<'EOF' [parallel] run-all: a b a: echo a; sleep 1 b: echo b; sleep 1 EOF cd \"$tmp\" && time just run-all; rm -rf \"$tmp\")",
+      "Shell(curl -s -o /tmp/otelresp -w %{http_code}\\n -X POST http://localhost:14318/v1/logs -H Content-Type: application/json -d {})",
+      "Shell(cat:*)"
+    ],
+    "deny": [],
+    "defaultMode": "default"
+  }
+}

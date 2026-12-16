@@ -1,7 +1,7 @@
 package config
 
 import (
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +28,14 @@ type Config struct {
 	Resilience  ResilienceConfig `mapstructure:"resilience"`
 	Workflow    WorkflowConfig   `mapstructure:"workflow"`
 	Temporal    TemporalConfig   `mapstructure:"temporal"`
+	Auth        AuthConfig       `mapstructure:"auth"`
+}
+
+type AuthConfig struct {
+	JWKSURL  string        `mapstructure:"jwks_url"`
+	Issuer   string        `mapstructure:"issuer"`
+	CacheTTL time.Duration `mapstructure:"cache_ttl"`
+	Timeout  time.Duration `mapstructure:"timeout"`
 }
 
 type WorkflowConfig struct {
@@ -147,13 +155,13 @@ func MustLoad() *Config {
 
 	// Load .env file
 	cwd, _ := os.Getwd()
-	log.Println("CWD:", cwd)
+	slog.Debug("Working directory", "cwd", cwd)
 
 	envPath := filepath.Join(cwd, "..", ".env")
 	if err := godotenv.Load(envPath); err != nil {
-		log.Printf("Warning: Could not load .env file from %s: %v", envPath, err)
+		slog.Warn("Could not load .env file", "path", envPath, "error", err)
 		if err := godotenv.Load(); err != nil {
-			log.Printf("Warning: Could not load .env file from current directory: %v", err)
+			slog.Warn("Could not load .env file from current directory", "error", err)
 		}
 	}
 
@@ -168,14 +176,16 @@ func MustLoad() *Config {
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
 
 	if err := v.ReadInConfig(); err != nil {
-		log.Fatalf("Error while reading the config: %v", err)
+		slog.Error("Error while reading the config", "error", err)
+		os.Exit(1)
 	}
 
 	// Manually bind specific env vars to config keys
 	v.BindEnv("kafka.brokers", "KAFKA_BROKERS")
 
 	if err := v.Unmarshal(&config); err != nil {
-		log.Fatalf("Error while unmarshalling: %v", err)
+		slog.Error("Error while unmarshalling config", "error", err)
+		os.Exit(1)
 	}
 
 	// Post-process: Split comma-separated KAFKA_BROKERS if it came as a single string
@@ -186,7 +196,7 @@ func MustLoad() *Config {
 		}
 	}
 
-	log.Printf("✓ Loaded Kafka brokers: %v", config.Kafka.Brokers)
+	slog.Debug("Loaded Kafka brokers", "brokers", config.Kafka.Brokers)
 
 	return &config
 }
