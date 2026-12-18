@@ -1,0 +1,50 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: go-services-dev
+
+resources:
+  - namespace.yaml
+  - ../../base
+  - infra
+
+labels:
+  - pairs:
+      app.kubernetes.io/environment: dev
+    includeSelectors: false
+
+images:
+  - name: auth-service
+    newName: localhost:5000/auth-service
+    newTag: dev
+  - name: order-service
+    newName: localhost:5000/order-service
+    newTag: dev
+  - name: inventory-service
+    newName: localhost:5000/inventory-service
+    newTag: dev
+  - name: payment-service
+    newName: localhost:5000/payment-service
+    newTag: dev
+  - name: delivery-service
+    newName: localhost:5000/delivery-service
+    newTag: dev
+
+secretGenerator:
+  - name: auth-service-config
+    files:
+      - config.yaml=configs/auth-service/config.yaml
+
+configMapGenerator:
+  - name: order-service-config
+    files:
+      - config.yaml=configs/order-service/config.yaml
+  - name: inventory-service-config
+    files:
+      - config.yaml=configs/inventory-service/config.yaml
+  - name: payment-service-config
+    files:
+      - config.yaml=configs/payment-service/config.yaml
+  - name: delivery-service-config
+    files:
+      - config.yaml=configs/delivery-service/config.yaml

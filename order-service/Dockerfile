@@ -1,29 +1,17 @@
-FROM golang:1.23-alpine AS builder
+FROM golang:1.26-alpine AS builder
+
+WORKDIR /src
+COPY . .
+
+RUN CGO_ENABLED=0 go build -o /out/order-service ./order-service/cmd
+
+FROM alpine:3.20
+
+RUN addgroup -S app -g 10001 && adduser -S app -u 10001 -G app
 
 WORKDIR /app
+COPY --from=builder /out/order-service /app/order-service
 
-# Copy the workspace definition
-COPY go.work .
-
-
-# Copy the specific service and shared library
-COPY order-service ./order-service
-COPY shared ./shared
-# We also need to copy other modules if go.work references them, 
-# otherwise `go work sync` or build might complain if paths are missing.
-# For simplicity in this workspace setup, we'll copy all service definitions 
-# or just ignore the missing ones if go.work is loose. 
-# However, `go build` inside a workspace usually requires all modules in go.work to be present.
-# So let's copy everything.
-COPY payment-service ./payment-service
-COPY inventory-service ./inventory-service
-COPY delivery-service ./delivery-service
-
-# Build the service
-RUN go build -o order-service-bin ./order-service
-
-FROM alpine:latest
-WORKDIR /root/
-COPY --from=builder /app/order-service-bin .
-EXPOSE 8081
-CMD ["./order-service-bin"]
+USER 10001:10001
+EXPOSE 3003
+ENTRYPOINT ["/app/order-service"]

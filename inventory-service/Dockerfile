@@ -1,20 +1,17 @@
-FROM golang:1.23-alpine AS builder
+FROM golang:1.26-alpine AS builder
+
+WORKDIR /src
+COPY . .
+
+RUN CGO_ENABLED=0 go build -o /out/inventory-service ./inventory-service
+
+FROM alpine:3.20
+
+RUN addgroup -S app -g 10001 && adduser -S app -u 10001 -G app
 
 WORKDIR /app
+COPY --from=builder /out/inventory-service /app/inventory-service
 
-COPY go.work .
-
-
-COPY order-service ./order-service
-COPY payment-service ./payment-service
-COPY inventory-service ./inventory-service
-COPY delivery-service ./delivery-service
-COPY shared ./shared
-
-RUN go build -o inventory-service-bin ./inventory-service
-
-FROM alpine:latest
-WORKDIR /root/
-COPY --from=builder /app/inventory-service-bin .
-EXPOSE 8083
-CMD ["./inventory-service-bin"]
+USER 10001:10001
+EXPOSE 6001
+ENTRYPOINT ["/app/inventory-service"]

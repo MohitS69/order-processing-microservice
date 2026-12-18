@@ -1,20 +1,17 @@
-FROM golang:1.23-alpine AS builder
+FROM golang:1.26-alpine AS builder
+
+WORKDIR /src
+COPY . .
+
+RUN CGO_ENABLED=0 go build -o /out/payment-service ./payment-service
+
+FROM alpine:3.20
+
+RUN addgroup -S app -g 10001 && adduser -S app -u 10001 -G app
 
 WORKDIR /app
+COPY --from=builder /out/payment-service /app/payment-service
 
-COPY go.work .
-
-
-COPY order-service ./order-service
-COPY payment-service ./payment-service
-COPY inventory-service ./inventory-service
-COPY delivery-service ./delivery-service
-COPY shared ./shared
-
-RUN go build -o payment-service-bin ./payment-service
-
-FROM alpine:latest
-WORKDIR /root/
-COPY --from=builder /app/payment-service-bin .
-EXPOSE 8082
-CMD ["./payment-service-bin"]
+USER 10001:10001
+EXPOSE 6000
+ENTRYPOINT ["/app/payment-service"]

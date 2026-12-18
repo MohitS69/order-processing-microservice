@@ -1,0 +1,46 @@
+service_name: "auth-service"
+version: "1.0.0"
+http_port: 3002
+env: "production"
+
+db:
+    mongo_uri: "mongodb://mongo:27017/?replicaSet=rs0"
+    mongo_database: "auth_service"
+    mongo_timeout: 30
+    mongo_max_pool_size: 100
+    mongo_min_pool_size: 10
+    mongo_max_conn_idle_time: 30
+    mongo_server_selection_timeout: 5
+    mongo_retry_writes: true
+    mongo_retry_reads: true
+    mongo_user_collection_name: "users"
+    mongo_token_collection_name: "tokens"
+tokens:
+    refresh_token_expiry: "15m"
+    access_token_expiry: "12h"
+    refresh_token_secret: "ab"
+    access_token_secret: ""
+otel:
+    enabled: true
+    sdk_disabled: false
+    service_name: "auth-service"
+    service_version: "1.0.0"
+    environment: "production"
+    resource_attributes: "deployment.environment=production,service.version=1.0.0"
+    exporter_otlp_endpoint: ""
+    exporter_otlp_protocol: "http/protobuf"
+    exporter_otlp_insecure: true
+    exporter_otlp_timeout: "10s"
+    exporter_otlp_compression: "gzip"
+    traces_exporter: "otlp"
+    metrics_exporter: "otlp"
+    logs_exporter: "otlp"
+    traces_sampler: "parentbased_always_on"
+    traces_sampler_arg: 1.0
+    propagators: "tracecontext,baggage"
+    bsp_max_queue_size: 2048
+    bsp_max_export_batch_size: 512
+    bsp_export_timeout: "30s"
+    bsp_schedule_delay: "5s"
+    metric_export_interval: "60s"
+    metric_export_timeout: "30s"

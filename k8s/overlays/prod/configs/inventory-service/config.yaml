@@ -1,0 +1,32 @@
+service_name: "inventory-service"
+version: "1.0.0"
+grpc_port: 6001
+env: "production"
+otel:
+    enabled: true
+    sdk_disabled: false
+    service_name: "inventory-service"
+    service_version: "1.0.0"
+    environment: "production"
+    resource_attributes: "deployment.environment=production,service.version=1.0.0"
+    exporter_otlp_endpoint: ""
+    exporter_otlp_protocol: "http/protobuf"
+    exporter_otlp_insecure: true
+    exporter_otlp_timeout: "10s"
+    exporter_otlp_compression: "gzip"
+    traces_exporter: "otlp"
+    metrics_exporter: "otlp"
+    logs_exporter: "otlp"
+    traces_sampler: "parentbased_always_on"
+    traces_sampler_arg: 1.0
+    propagators: "tracecontext,baggage"
+    bsp_max_queue_size: 2048
+    bsp_max_export_batch_size: 512
+    bsp_export_timeout: "30s"
+    bsp_schedule_delay: "5s"
+    metric_export_interval: "60s"
+    metric_export_timeout: "30s"
+jitter:
+    enabled: true
+    min: "5ms"
+    max: "40ms"
