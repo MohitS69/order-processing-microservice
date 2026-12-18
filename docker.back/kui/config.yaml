@@ -1,4 +1,0 @@
-kafka:
-  clusters:
-    - name: local  # Unique name identifier for the Kafka cluster
-      bootstrap-servers: kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092   # List of Kafka broker addresses
